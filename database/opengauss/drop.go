@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
+	opq "github.com/cocosip/go-opengauss"
 )
 
 type objectID struct{ class, oid int64 }
@@ -82,9 +82,11 @@ func (g *OpenGauss) Drop() error {
 }
 
 func (g *OpenGauss) dropObjects() ([]dropObject, error) {
+	// openGauss rejects DROP DOMAIN with SQLSTATE 0A000; DROP TYPE removes domains in A and PG modes.
 	query := `SELECT 'pg_catalog.pg_class'::regclass::oid::bigint, c.oid::bigint, c.relname,
 CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'p' THEN 'TABLE' WHEN 'v' THEN 'VIEW'
-WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'L' THEN 'SEQUENCE' ELSE 'UNSUPPORTED' END, ''::text
+WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'L' THEN 'SEQUENCE'
+WHEN 'z' THEN 'SEQUENCE' WHEN 'Z' THEN 'SEQUENCE' ELSE 'UNSUPPORTED' END, NULL::text
 FROM pg_catalog.pg_class c WHERE c.relnamespace = $1 AND c.relkind NOT IN ('i', 'I', 't', 'c')
 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_class owner ON owner.oid = d.refobjid
 WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid
@@ -96,7 +98,7 @@ pg_catalog.pg_get_function_identity_arguments(p.oid)
 FROM pg_catalog.pg_proc p WHERE p.pronamespace = $1
 UNION ALL
 SELECT 'pg_catalog.pg_type'::regclass::oid::bigint, t.oid::bigint, t.typname,
-CASE WHEN t.typtype = 'd' THEN 'DOMAIN' ELSE 'TYPE' END, ''::text
+'TYPE', NULL::text
 FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_class c ON c.oid = t.typrelid
 WHERE t.typnamespace = $1 AND (t.typrelid = 0 OR c.relkind = 'c')
 AND NOT (t.typelem <> 0 AND t.typlen = -1)
@@ -105,9 +107,11 @@ ORDER BY 1, 2`
 	err := g.query(query, func(rows *sql.Rows) error {
 		for rows.Next() {
 			var object dropObject
-			if err := rows.Scan(&object.id.class, &object.id.oid, &object.name, &object.kind, &object.args); err != nil {
+			var args sql.NullString
+			if err := rows.Scan(&object.id.class, &object.id.oid, &object.name, &object.kind, &args); err != nil {
 				return err
 			}
+			object.args = args.String
 			if object.kind == "UNSUPPORTED" {
 				return fmt.Errorf("opengauss: Drop encountered an unsupported relation or routine")
 			}

@@ -3,11 +3,11 @@ module github.com/cocosip/migrate-plus
 go 1.26.0
 
 require (
-	gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9
 	gitee.com/chunanyong/dm v1.8.23
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1
 	github.com/cocosip/go-oceanbase v0.4.1
+	github.com/cocosip/go-opengauss v0.2.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/sijms/go-ora/v2 v2.9.0
 )
@@ -26,5 +26,4 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 )

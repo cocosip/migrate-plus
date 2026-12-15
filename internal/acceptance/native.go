@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
 	gauss "github.com/HuaweiCloudDeveloper/gaussdb-go"
 	"github.com/HuaweiCloudDeveloper/gaussdb-go/stdlib"
 	ob "github.com/cocosip/go-oceanbase"
+	opq "github.com/cocosip/go-opengauss"
 	dmDriver "github.com/cocosip/migrate-plus/database/dm"
 	gaussDriver "github.com/cocosip/migrate-plus/database/gaussdb"
 	obDriver "github.com/cocosip/migrate-plus/database/oceanbase"
@@ -104,11 +104,11 @@ func nativePool(t Target, dsn string, timeout time.Duration) (*sql.DB, error) {
 		}
 	case driverOpenGauss:
 		var cfg *opq.Config
-		cfg, err = opq.ParseConfig(raw)
+		cfg, err = opq.ParseDSN(raw)
 		if err == nil {
 			cfg.ConnectTimeout = timeout
 			var connector *opq.Connector
-			connector, err = opq.NewConnectorConfig(cfg)
+			connector, err = opq.NewConnectorFromConfig(*cfg)
 			if err == nil {
 				db = sql.OpenDB(connector)
 			}

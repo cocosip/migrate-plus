@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
 	"github.com/DATA-DOG/go-sqlmock"
+	opq "github.com/cocosip/go-opengauss"
 	"github.com/golang-migrate/migrate/v4/database"
 )
 
@@ -422,7 +422,7 @@ func TestNativeServerErrorClassification(t *testing.T) {
 		{Severity: "PANIC", Code: "XX000", Message: "panic"},
 		{Severity: nativeErrorSeverity, Code: "08006", Message: "connection failure"},
 	} {
-		t.Run(string(native.Code), func(t *testing.T) {
+		t.Run(native.Code, func(t *testing.T) {
 			g, mock := initializedDriver(t)
 			expectRun(mock, `SELECT 1`).WillReturnError(native)
 			mock.ExpectClose()

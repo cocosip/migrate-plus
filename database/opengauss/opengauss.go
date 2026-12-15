@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
+	opq "github.com/cocosip/go-opengauss"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
 )
@@ -170,13 +170,13 @@ func scanCount(rows *sql.Rows, count *int) error {
 	return rows.Scan(count)
 }
 
-// Open parses native options, removes migration options and opens the official client.
+// Open parses native options, removes migration options and opens the go-opengauss client.
 func (*OpenGauss) Open(raw string) (database.Driver, error) {
 	native, config, err := parseURL(raw)
 	if err != nil {
 		return nil, err
 	}
-	connector, err := opq.NewConnectorConfig(native)
+	connector, err := opq.NewConnectorFromConfig(*native)
 	if err != nil {
 		// Native connector errors can retain query passwords even after userinfo redaction.
 		return nil, fmt.Errorf("opengauss: invalid native connection configuration")

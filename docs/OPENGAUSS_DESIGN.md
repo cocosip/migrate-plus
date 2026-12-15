@@ -8,9 +8,9 @@ the [driver guide](../database/opengauss/README.md).
 ## 1. Scope and decisions
 
 Implement `database/opengauss` as an independent upstream
-`github.com/golang-migrate/migrate/v4/database.Driver`, using the official
+`github.com/golang-migrate/migrate/v4/database.Driver`, using the pure-Go
 openGauss client selected by the user:
-[openGauss-connector-go-pq](https://gitcode.com/opengauss/openGauss-connector-go-pq).
+[go-opengauss](https://github.com/cocosip/go-opengauss).
 Register only `opengauss`; applications continue to use upstream constructors,
 sources, migration operations and dirty-state recovery. The distributed CLI
 includes the driver. openGauss and Huawei GaussDB are different products on
@@ -18,7 +18,7 @@ different support lines; they use separate drivers, and neither is a fallback
 for the other. See the [GaussDB design](GAUSSDB_DESIGN.md).
 
 openGauss is PostgreSQL-derived (9.2-era kernel lineage). The user selected the
-official Go client and asked for the same session-ownership guarantees the
+go-opengauss Go client and asked for the same session-ownership guarantees the
 GaussDB driver already provides. The implementation therefore mirrors the
 GaussDB driver's structure — one reserved session for migration SQL, state and
 locking, no reconnect after fatal errors, strict migration state, catalog-driven
@@ -31,8 +31,8 @@ coordinator topologies until cluster-wide lock scope has been established.
 
 The following are design defaults, not additional user requirements:
 
-- Use the client's `database/sql` connector (`NewConnectorConfig` over
-  `ParseConfig`); do not depend on its global `sql.Register` names.
+- Use the client's `database/sql` connector (`NewConnectorFromConfig` over
+  `ParseDSN`); do not depend on its global `sql.Register` names.
 - Use native openGauss metadata, parameters, locking and object definitions.
   Compatibility modes do not select the Oracle, DM or PostgreSQL driver.
 - Prefer the client's existing whole-script execution path over a new SQL
@@ -46,40 +46,33 @@ the upstream postgres driver.
 
 ## 2. Dependency findings and version policy
 
-Research on 2026-10-19 inspected repository head at the release commit of
-`v1.0.9`, the same commit the `v1.0.8` and `v7.0.0` tags point to. The project
-moved its declared module path from `gitee.com/opengauss/openGauss-connector-go-pq`
-to `gitcode.com/opengauss/openGauss-connector-go-pq` in 2025; the gitee path
-stops at `v1.0.7` and the official README points at gitcode. The pinned
-dependency follows the official current path.
+The dependency was switched on 2026-12-15 to the user-selected client
+[`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss),
+pinned at `v0.2.0` (revision `e5647bd19b60904b9cfb57fa4a1ac33f304a9d1c`). The
+earlier lib/pq-based connector dependency is no longer used.
 
 | Item | Source finding / design decision |
 |---|---|
-| Repository | `opengauss/openGauss-connector-go-pq` (official, gitcode) |
-| Declared module | `gitcode.com/opengauss/openGauss-connector-go-pq` |
-| Pinned dependency | `gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9` |
-| Native package name | `opq` (package `pq`) |
-| Connector API | `NewConnector(dsn)` / `NewConnectorConfig(*Config)` + `sql.OpenDB` |
-| URL parsing | `ParseConfig` accepts `postgres://`, `postgresql://`, `opengauss://`, `mogdb://` |
-| SQL driver registration | `opengauss`, `mogdb` (not relied upon) |
+| Repository | `cocosip/go-opengauss` (github) |
+| Declared module | `github.com/cocosip/go-opengauss` |
+| Pinned dependency | `github.com/cocosip/go-opengauss v0.2.0` |
+| Native package name | `opengauss` (imported as `opq`) |
+| Connector API | `NewConnector(dsn)` / `ParseDSN(dsn)` / `NewConnectorFromConfig(Config)` + `sql.OpenDB` |
+| URL parsing | `ParseDSN` accepts `postgres://`, `postgresql://`, `opengauss://` |
+| SQL driver registration | `opengauss` (not relied upon) |
 | Parameters | Positional `$1`, `$2`, ... |
-| Client baseline | `go.mod`: Go 1.13; lib/pq heritage |
-| License | MIT inherited from lib/pq (`'pq' Contributors`, Blake Mizerany) |
+| Client baseline | `go.mod`: Go 1.26.0; native openGauss wire protocol 3.51 |
+| License | MIT (`Copyright (c) 2026 The go-opengauss Authors`) |
 
-The client is pure Go: no cgo source files, and its only national-crypto
-dependency is `github.com/tjfoc/gmsm` used as a hash function (`sm3.New()` per
-call, no shared state) inside the RFC 5802-style SHA256/SM3 authentication.
-`golang.org/x/crypto` covers the SHA256 challenge. The Kerberos support is a
-pure-Go pluggable hook; no GSS provider is registered, so no cgo enters the
-build. `CGO_ENABLED=0` builds verify this continuously.
-
-The client resolves through the default Go module proxy and checksum database;
-no `replace` or `GOPRIVATE` configuration is required. `v1.0.9` and the newer
-`v7.0.0` tag are the same source; when a proxy absorbs `v7.0.0`, upgrading is a
-version-bump only. Keep the project's Go 1.26 minimum, Go 1.27 CI and
-`CGO_ENABLED=0` release targets. Implementation adds the pinned dependency and
-runs `go mod tidy`; unrelated dependency upgrades are outside this change.
-Preserve the client's MIT notice in dependency/release attribution.
+The client is pure Go with no external module dependencies: its `go.mod`
+contains only the module path and Go 1.26.0 directive. It implements openGauss
+authentication (SHA256, MD5-SHA256, SM3, MD5 and cleartext), TLS and COPY
+without cgo. The client resolves through the default Go module proxy and
+checksum database; no `replace` or `GOPRIVATE` configuration is required. Keep
+the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` release targets.
+Implementation replaces the pinned dependency and runs `go mod tidy`; unrelated
+dependency upgrades are outside this change. Preserve the client's MIT notice
+in dependency/release attribution.
 
 ## 3. Server configuration and capabilities
 
@@ -110,7 +103,7 @@ invalidate the lexical preflight assumptions.
 query; duplicate parameters, empty migration values, fragments, conflicting
 database aliases, read-only `target_session_attrs` and non-off
 `default_transaction_read_only` are rejected. The remaining URL is handed to
-`opq.ParseConfig`, and the resulting `*opq.Config` to `NewConnectorConfig` +
+`opq.ParseDSN`, and the resulting `*opq.Config` to `NewConnectorFromConfig` +
 `sql.OpenDB`. Native parse errors are masked so URL passwords never leak into
 error text.
 
@@ -147,7 +140,7 @@ net.Error), context cancellation/deadline, and native `*opq.Error` with SQLSTATE
 class `08` or FATAL/PANIC severity. SQLSTATE class `08` errors from
 wire-compatible client pools are matched through the `SQLState() string`
 interface, so foreign pools keep connection-failure classification; only the
-official client contributes severity. Server-level errors are wrapped in upstream
+go-opengauss client contributes severity. Server-level errors are wrapped in upstream
 `database.Error` with the offending query.
 
 ## 6. Version state and migration execution
@@ -192,7 +185,7 @@ comments, and A-mode `q'...'` alternative quotes, using the
 session's live `standard_conforming_strings`. A fuzz target covers the
 tokenizer.
 
-Protocol tests exercise the official client against an in-memory wire backend,
+Protocol tests exercise the go-opengauss client against an in-memory wire backend,
 covering idle, open and aborted transaction cleanup and subsequent session reuse.
 SQL mocks cover upstream dirty-state handling and error paths; real-server
 integration tests remain separate. Configure lexical settings before migration; scripts must
@@ -212,6 +205,9 @@ types and domains; `pg_constraint` foreign keys dropped first; a recursive
 topological ordering that refuses cycles and external or extension-owned
 dependencies before any DDL runs. Only native `RESTRICT` is used, never
 `CASCADE`. Materialized views force a catalog re-list after their removal.
+openGauss 7 reports global-cache sequences as relkind `z`/`Z`; these and
+`S`/`L` are dropped as sequences. Domains are removed with `DROP TYPE` because
+openGauss rejects `DROP DOMAIN` with SQLSTATE `0A000`.
 Concurrent catalog changes or a later permission/DDL error can leave partial
 cleanup.
 
@@ -233,36 +229,34 @@ Delivered with this design:
   `golangci-lint run ./...`, `git diff --check`, and a `CGO_ENABLED=0` build,
   all with the repository-local caches.
 
-Real-server verification is a separate acceptance item and has not run here.
-When an openGauss instance is available, set
-`MIGRATE_PLUS_OPENGAUSS_TEST_URL` (and optionally
-`MIGRATE_PLUS_OPENGAUSS_TEST_OTHER_URL`) to disposable schemas and run
-`go test -tags integration ./database/opengauss -run TestIntegration -count=1 -v`. Record the
-exact server build, compatibility mode and topology. Priority evidence to
-collect: SHA256 and SM3 authentication against a real server, A and PG mode
-script execution including SAVEPOINT returning `25P01` on idle sessions and
-unfinished transactions preserving dirty state, idle ROLLBACK severity, `pgxc_node` behavior on
-standalone installs, materialized-view relkind values on the 9.2-lineage
-kernel, and Drop coverage. Unit tests and SQL mocks do not establish
-real-server compatibility.
+Real-server verification ran on 2026-12-15 against single-node openGauss 7.0.0
+(build 2397a86f) in PG and A modes with a non-administrator database owner,
+SHA256 authentication, TLS (`sslmode=require`) and disposable schemas. Both
+`go test -tags integration ./database/opengauss -run TestIntegration -count=1 -v`
+and the standalone `cmd/migrate-test` openGauss PG/A profiles passed their
+executed cases with no failures or blocked cases; the runner's pre-existing
+skipped capability entries keep `complete=false` and exit code 1. Verification
+covered upstream conformance, lock survival, durable state, defensive rollback,
+dirty force/down, timeout disposal, cross-schema dependency handling, catalog
+Drop behavior and native type round trips.
 
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-10-19:
+Inspected on 2026-12-15:
 
-- client repository README and source at `v1.0.9` (module path, `sql.Register`
-  names, `NewConnector`, `ParseConfig`/`ParseURLToMap` URL schemes,
-  `QuoteIdentifier`, `*pq.Error` shape, pure-Go audit, gmsm usage in
-  `rfcdigest.go`, empty `kerberos/` directory);
-- Go module proxy `/@v/list` and `/@v/v1.0.9.info` plus checksum database
+- go-opengauss repository README and source at `v0.2.0` (module path,
+  `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,
+  `NewConnectorWithDialer`, `QuoteIdentifier`, `*opengauss.Error` shape,
+  URL schemes and pure-Go dependency-free `go.mod`);
+- Go module proxy `/@v/list` and `/@v/v0.2.0.info` plus checksum database
   lookup confirming default-toolchain resolution;
-- tag list confirming `v1.0.8`/`v1.0.9`/`v7.0.0` share one commit and the
-  `v6.0.0`→`v7.0.0` diff being the module rename plus vector-query additions.
 - openGauss server source: `src/gausskernel/storage/access/transam/xact.cpp`
   (`RequireTransactionChain` reports SQLSTATE `25P01` outside a transaction)
   and `src/common/backend/parser/scan.l` (`quotecontinue` retains escape mode).
 
-Unresolved until a real server is exercised: SHA256/SM3 authentication in
-practice, SAVEPOINT probe behavior and idle-session ROLLBACK severity across modes, `pgxc_node` contents on
-standalone openGauss, exact relkind coverage for openGauss-specific relation
-kinds, and B/C-mode SQL framing (rejected by design for now).
+Real-server evidence now covers SHA256 authentication, SAVEPOINT probe and
+idle-session ROLLBACK behavior in A and PG modes, standalone `pgxc_node`
+behavior, materialized views, openGauss 7 sequence relkinds `z`/`Z`, and domain
+Drop via `DROP TYPE` on openGauss 7.0.0 build 2397a86f. SM3 authentication,
+distributed locking, failover, other server builds and B/C-mode SQL framing
+(rejected by design for now) remain unverified.

@@ -101,16 +101,15 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## openGauss Go client dependency
 
 `database/opengauss` imports
-[`gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9`](https://gitcode.com/opengauss/openGauss-connector-go-pq/tree/v1.0.9),
-the official openGauss Go client, a fork of `github.com/lib/pq` with openGauss
-SHA256/SM3 password authentication. The project historically published the
-module under `gitee.com/opengauss/openGauss-connector-go-pq`; releases from
-2025 declare the gitcode.com module path used here. Client source is used as a
+[`github.com/cocosip/go-opengauss v0.2.0`](https://github.com/cocosip/go-opengauss/tree/v0.2.0),
+revision `e5647bd19b60904b9cfb57fa4a1ac33f304a9d1c`. The client is a pure-Go
+openGauss driver speaking the native wire protocol. Client source is used as a
 Go module dependency rather than copied into this repository. Its module
-archive includes this license (MIT, inherited from lib/pq):
+archive includes this license:
 
-Copyright (c) 2011-2013, 'pq' Contributors
-Portions Copyright (C) 2011 Blake Mizerany
+MIT License
+
+Copyright (c) 2026 The go-opengauss Authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 

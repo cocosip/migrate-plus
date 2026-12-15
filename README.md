@@ -34,12 +34,13 @@ GaussDB 2.x+; this driver initially accepts A/PG modes without distributed
 coordinators. No Huawei server build has been verified yet. See the
 [GaussDB driver guide](database/gaussdb/README.md) for SQL restrictions and tests.
 
-openGauss is implemented with the official pure-Go client
-`gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9` (a lib/pq fork with
-openGauss SHA256/SM3 authentication). The driver initially accepts A/PG
-compatibility modes without distributed coordinators. No openGauss server build
-has been verified yet. See the [openGauss driver guide](database/opengauss/README.md)
-for connection strings, SQL restrictions and tests.
+openGauss is implemented with the pure-Go client
+`github.com/cocosip/go-opengauss v0.2.0`. The driver accepts A/PG compatibility
+modes without distributed coordinators. It was exercised against single-node
+openGauss 7.0.0 (build 2397a86f) in PG and A modes over TLS; other builds and
+topologies remain unverified. See the
+[openGauss driver guide](database/opengauss/README.md) for connection strings,
+SQL restrictions and tests.
 
 Go 1.26 or newer is required; CI uses Go 1.27.x with `CGO_ENABLED=0`.
 The CLI includes Oracle, DM, GaussDB, openGauss, OceanBase and the upstream file source.

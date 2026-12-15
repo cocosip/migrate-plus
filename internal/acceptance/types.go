@@ -92,7 +92,7 @@ func nativeTypes(p profile) []typeCase {
 	add("text.char-padding", "CHAR(4)", "CHAR(4)", "'x'", "'abcd'", "CASE WHEN "+charLength+" AND v=CAST('x' AS CHAR(4)) THEN 'x-padded' WHEN LENGTH(v)=4 AND v='abcd' THEN 'abcd' ELSE 'MISMATCH' END", "x-padded", "abcd")
 	switch p.Family {
 	case modePG:
-		pgTypes(&cases, add, conditional)
+		pgTypes(&cases, add, conditional, p)
 	case modeMySQL:
 		mysqlTypes(&cases, add, conditional)
 	case driverOracle:
@@ -230,11 +230,16 @@ func emptyText(p profile) string {
 type addType func(id, name, ddl, insert, update, expression, expected, updated string)
 type conditionalType func(id, name, reason string)
 
-func pgTypes(cases *[]typeCase, add addType, conditional conditionalType) {
+func pgTypes(cases *[]typeCase, add addType, conditional conditionalType, p profile) {
 	add("numeric.numeric-alias", "NUMERIC(38,4)", "NUMERIC(38,4)", "1.2300", "-2.3400", "CAST(v AS VARCHAR(100))", "1.2300", "-2.3400")
 	add("lob.text", nativeTypeText, nativeTypeText, "'中文 text'", "'更新 text'", "v", "中文 text", "更新 text")
 	add("binary.zero-ff", "BYTEA", "BYTEA", "decode('00ff0100','hex')", "decode('ff0001ff','hex')", "upper(encode(v,'hex'))", "00FF0100", "FF0001FF")
-	add("binary.empty-null", "BYTEA", "BYTEA", "decode('','hex')", sqlNull, "CASE WHEN v IS NULL THEN '<NULL>' ELSE CAST(octet_length(v) AS VARCHAR(20)) END", "0", nullValue)
+	emptyBinary := "decode('','hex')"
+	if p.Driver == driverOpenGauss && p.Mode == modeA {
+		// A mode treats '' as NULL; substring(..., 1, 0) yields a non-null zero-length bytea.
+		emptyBinary = "substring(decode('00','hex') from 1 for 0)"
+	}
+	add("binary.empty-null", "BYTEA", "BYTEA", emptyBinary, sqlNull, "CASE WHEN v IS NULL THEN '<NULL>' ELSE CAST(octet_length(v) AS VARCHAR(20)) END", "0", nullValue)
 	add("temporal.date", typeDate, typeDate, "DATE '2000-02-29'", "DATE '1969-12-31'", "to_char(v,'YYYY-MM-DD')", "2000-02-29", "1969-12-31")
 	add("temporal.time", "TIME(6)", "TIME(6)", "TIME '23:59:59.123456'", "TIME '00:00:00.000001'", "to_char(v,'HH24:MI:SS.US')", "23:59:59.123456", "00:00:00.000001")
 	add("temporal.timestamp", "TIMESTAMP(6)", "TIMESTAMP(6)", "TIMESTAMP '2000-02-29 23:59:59.123456'", "TIMESTAMP '1969-12-31 00:00:00.000001'", "to_char(v,'YYYY-MM-DD HH24:MI:SS.US')", "2000-02-29 23:59:59.123456", "1969-12-31 00:00:00.000001")
@@ -252,6 +257,10 @@ func pgTypes(cases *[]typeCase, add addType, conditional conditionalType) {
 	add("structured.domain", "mp_native_domain", "mp_native_domain", "1", "2", "CAST(v AS TEXT)", "1", "2")
 	(*cases)[len(*cases)-1].Setup = "CREATE DOMAIN mp_native_domain AS INTEGER CHECK(VALUE>0);"
 	(*cases)[len(*cases)-1].Teardown = "DROP DOMAIN mp_native_domain;"
+	if p.Driver == driverOpenGauss {
+		// openGauss rejects DROP DOMAIN (0A000); DROP TYPE removes domains in A and PG modes.
+		(*cases)[len(*cases)-1].Teardown = "DROP TYPE mp_native_domain;"
+	}
 	add("structured.composite", "mp_native_type", "mp_native_type", "ROW(1,'first')::mp_native_type", "ROW(2,'second')::mp_native_type", "CAST((v).n AS TEXT)||':'||(v).s", "1:first", "2:second")
 	(*cases)[len(*cases)-1].Setup = "CREATE TYPE mp_native_type AS (n INTEGER,s VARCHAR(20));"
 	(*cases)[len(*cases)-1].Teardown = dropNativeType

@@ -81,7 +81,7 @@ migrate-plus/
 │   ├── oracle/                    # Oracle database.Driver using go-ora v2
 │   ├── dm/                        # DM8 database.Driver using the native DM client
 │   ├── gaussdb/                   # GaussDB database.Driver using Huawei's native client
-│   ├── opengauss/                 # openGauss database.Driver using the official pq-fork client
+│   ├── opengauss/                 # openGauss database.Driver using the go-opengauss pure-Go client
 │   └── oceanbase/                 # OceanBase database.Driver (MySQL and Oracle tenants)
 ├── cli/
 │   ├── main.go                    # Public Main(version string)

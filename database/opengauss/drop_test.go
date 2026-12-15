@@ -16,7 +16,8 @@ func emptyDependencies() *sqlmock.Rows {
 }
 
 func expectDropCatalogs(mock sqlmock.Sqlmock, objects, dependencies *sqlmock.Rows) {
-	mock.ExpectQuery(`SELECT 'pg_catalog.pg_class'::regclass::oid::bigint`).WithArgs(int64(42)).WillReturnRows(objects)
+	mock.ExpectQuery(`(?s)SELECT 'pg_catalog\.pg_class'::regclass::oid::bigint.*WHEN 'z' THEN 'SEQUENCE'.*WHEN 'Z' THEN 'SEQUENCE'.*NULL::text`).
+		WithArgs(int64(42)).WillReturnRows(objects)
 	mock.ExpectQuery(`SELECT c.tableoid::bigint, c.oid::bigint, t.relname, c.conname`).WithArgs(int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"class", "id", "table", "constraint"}))
 	mock.ExpectQuery(`WITH RECURSIVE scoped`).WithArgs(int64(42)).WillReturnRows(dependencies)
@@ -93,6 +94,18 @@ func TestDropRemovesLocalForeignKeysAndOwnedSequenceDependencies(t *testing.T) {
 	mock.ExpectExec(`ALTER TABLE "app"\."child" DROP CONSTRAINT "parent_fk" RESTRICT`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DROP TABLE "app"\."parent" RESTRICT`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DROP TABLE "app"\."child" RESTRICT`).WillReturnResult(sqlmock.NewResult(0, 0))
+	if err := g.Drop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDropAcceptsNullRoutineArguments(t *testing.T) {
+	g, mock := initializedDriver(t)
+	objects := emptyObjects().AddRow(1259, 1, "t", "TABLE", nil).AddRow(1255, 2, "f", "FUNCTION", "integer")
+	deps := emptyDependencies().AddRow(1255, 2, 0, 0, "s", true, false)
+	expectDropCatalogs(mock, objects, deps)
+	mock.ExpectExec(`DROP TABLE "app"\."t" RESTRICT`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`DROP FUNCTION "app"\."f"\(integer\) RESTRICT`).WillReturnResult(sqlmock.NewResult(0, 0))
 	if err := g.Drop(); err != nil {
 		t.Fatal(err)
 	}

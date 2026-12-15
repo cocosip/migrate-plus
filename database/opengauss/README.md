@@ -1,13 +1,11 @@
 # openGauss driver
 
 Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
-official pure-Go client
-[`gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9`](https://gitcode.com/opengauss/openGauss-connector-go-pq)
-(a `lib/pq` fork with openGauss SHA256/SM3 password authentication). The
-project historically published that client under `gitee.com/opengauss/...`;
-releases from 2025 declare the gitcode.com module path used here. This is a
-target, not a real-server certification: no openGauss build has been exercised
-by this repository yet. See the [design and evidence](../../docs/OPENGAUSS_DESIGN.md).
+pure-Go client
+[`github.com/cocosip/go-opengauss v0.2.0`](https://github.com/cocosip/go-opengauss).
+The driver has been exercised against single-node openGauss 7.0.0 (build
+2397a86f) in PG and A modes over TLS. See the
+[design and evidence](../../docs/OPENGAUSS_DESIGN.md).
 
 The initial implementation accepts native A and PG compatibility modes and a
 writable UTF8 client session without distributed coordinators. It rejects other
@@ -63,7 +61,7 @@ import (
     "database/sql"
     "time"
 
-    opq "gitcode.com/opengauss/openGauss-connector-go-pq"
+    opq "github.com/cocosip/go-opengauss"
     "github.com/cocosip/migrate-plus/database/opengauss"
     "github.com/golang-migrate/migrate/v4/database"
 )
@@ -92,8 +90,8 @@ the native client's credential-bearing parse errors to untrusted users.
 `WithInstance` accepts any `*sql.DB` whose connections speak the openGauss wire
 protocol, including pools built from multi-host DSNs. Connection-class failures
 (SQLSTATE class `08`) are recognized from any such client through its
-`SQLState()` method; FATAL/PANIC severity is recognized from the official
-client only. It reserves one physical
+`SQLState()` method; FATAL/PANIC severity is recognized from go-opengauss
+errors only. It reserves one physical
 connection and copies Config (nil selects defaults). Success transfers ownership
 of the pool: driver Close closes the session and pool. Failed construction
 discards its reserved connection but leaves the caller-owned pool open. Config
@@ -116,8 +114,9 @@ Native quoted/dollar-quoted routine bodies are accepted. openGauss must support
 the particular routine syntax in the selected mode. Oracle/DM unquoted
 procedural blocks and standalone `/` terminators are rejected. gsql/psql
 backslash commands, `DELIMITER`, `SOURCE`, `SPOOL` and `PROMPT` are unsupported.
-All top-level COPY commands, including server-file COPY, are rejected: the
-selected simple-query client cannot safely provide a COPY stream.
+All top-level COPY commands, including server-file COPY, are rejected:
+migrations execute whole files as one simple query and do not consume COPY
+streams.
 
 SQL files must contain valid UTF8. The limited lexical preflight uses the session's
 actual compatibility, `standard_conforming_strings` and `client_encoding` settings,
@@ -204,6 +203,8 @@ sufficient privileges in both schemas. Tests must not run concurrently on
 those schemas.
 
 Record exact server build, mode and topology when running these tests. They
-have not been run against openGauss here. SHA256/SM3 authentication, distributed
-locking, failover and other compatibility modes remain unverified and are not
-enabled.
+have been run in this repository against single-node openGauss 7.0.0 (build
+2397a86f) in PG and A modes, using SHA256 authentication and TLS
+(`sslmode=require`), including the standalone `cmd/migrate-test` regression
+runner. SM3 authentication, distributed locking, failover and other
+compatibility modes remain unverified and are not enabled.

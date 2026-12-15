@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
 	"github.com/HuaweiCloudDeveloper/gaussdb-go/gaussdbproto"
+	opq "github.com/cocosip/go-opengauss"
 )
 
 func TestNativeTransactionCleanup(t *testing.T) {
@@ -119,12 +119,8 @@ func nativeRunDriver(t *testing.T, scriptStatus byte) (*OpenGauss, *atomic.Int32
 			}
 		}
 	}()
-	config, err := opq.ParseConfig("opengauss://test@localhost/app?sslmode=disable&target_session_attrs=any")
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.DialFunc = func(context.Context, string, string) (net.Conn, error) { return client, nil }
-	connector, err := opq.NewConnectorConfig(config)
+	connector, err := opq.NewConnectorWithDialer("opengauss://test@localhost/app?sslmode=disable&target_session_attrs=any",
+		func(context.Context, string, string) (net.Conn, error) { return client, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

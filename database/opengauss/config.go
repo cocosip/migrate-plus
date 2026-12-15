@@ -1,4 +1,4 @@
-// Package opengauss implements a golang-migrate driver for openGauss using the official pure-Go client.
+// Package opengauss implements a golang-migrate driver for openGauss using the go-opengauss pure-Go client.
 package opengauss
 
 import (
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	opq "gitcode.com/opengauss/openGauss-connector-go-pq"
+	opq "github.com/cocosip/go-opengauss"
 )
 
 // DefaultMigrationsTable is the default lowercase migration state table.
@@ -92,7 +92,7 @@ func parseURL(raw string) (*opq.Config, *Config, error) {
 		return nil, nil, err
 	}
 	u.RawQuery = query.Encode()
-	native, err := opq.ParseConfig(u.String())
+	native, err := opq.ParseDSN(u.String())
 	if err != nil {
 		// Native parse errors can retain query passwords even after userinfo redaction.
 		return nil, nil, fmt.Errorf("opengauss: invalid native connection configuration")
