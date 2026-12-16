@@ -403,7 +403,7 @@ func expectError(err error, class string) error {
 		errorCheck:       {"ora-02290", "obe-02290", "23514", "check constraint", "检查约束", "check约束"},
 		"object-exists":  {"error -2116:", "error -2124:", "obe-00955"},
 		"overflow":       {"ora-01438", "obe-01438", "22003", "out of range", "numeric field overflow", "decrease precision or scale not supported", "超出", "精度", "error -6149:"},
-		"syntax":         {"ora-009", "obe-009", "42601", "syntax", "语法"},
+		"syntax":         {"ora-009", "obe-00900", "obe-00933", "obe-00936", "42601", "syntax", "语法"},
 	}
 	for _, token := range matches[class] {
 		if strings.Contains(text, token) {
