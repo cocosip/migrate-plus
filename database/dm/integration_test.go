@@ -398,6 +398,11 @@ func integrationCrossSchema(t *testing.T, raw string) {
 	if first.schemaID == other.schemaID {
 		t.Fatal("cross-schema test requires two distinct schemas")
 	}
+	t.Cleanup(func() {
+		if err := other.Drop(); err != nil {
+			t.Errorf("cleanup peer DM schema: %v", err)
+		}
+	})
 	mustExec(t, first, "CREATE TABLE migrate_plus_external(id BIGINT PRIMARY KEY)")
 	mustExec(t, first, "INSERT INTO migrate_plus_external VALUES(1)")
 	mustExec(t, other, "CREATE TABLE migrate_plus_sentinel(id BIGINT)")

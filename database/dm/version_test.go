@@ -1,8 +1,10 @@
 package dm
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -243,5 +245,20 @@ func TestExistingVersionTableUpAndSetVersion(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestVersionTransactionTimeoutDiscardsSession(t *testing.T) {
+	d, mock := initializedDriver(t)
+	d.config.StatementTimeout = 10 * time.Millisecond
+	mock.ExpectBegin()
+	mock.ExpectExec(`DELETE FROM`).WillDelayFor(time.Second).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectRollback()
+	mock.ExpectClose()
+	if err := d.SetVersion(-1, false); err == nil {
+		t.Fatal("transaction timeout was ignored")
+	}
+	if err := d.Run(strings.NewReader("SELECT 1")); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("reused a timed out transaction session: %v", err)
 	}
 }

@@ -343,11 +343,12 @@ func (g *GaussDB) SetVersion(version int, dirty bool) (err error) {
 	defer cancel()
 	query := `DELETE FROM ` + g.versionTable()
 	defer func() { err = g.operationError(ctx, query, err) }()
-	tx, err := g.conn.BeginTx(ctx, nil)
+	tx, releaseTx, err := g.beginSetVersion(ctx)
 	if err != nil {
 		g.discard()
 		return err
 	}
+	defer releaseTx()
 	defer func() {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 			err = errors.Join(err, rollbackErr)
@@ -372,6 +373,28 @@ func (g *GaussDB) SetVersion(version int, dirty bool) (err error) {
 		return err
 	}
 	return nil
+}
+
+// beginSetVersion bounds BEGIN with the operation timeout, then detaches the
+// transaction from that cancellation. Otherwise database/sql's asynchronous
+// timeout rollback can close the reserved connection while discard uses Raw.
+func (g *GaussDB) beginSetVersion(ctx context.Context) (*sql.Tx, context.CancelFunc, error) {
+	txCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+	tx, err := g.conn.BeginTx(txCtx, nil)
+	if !stop() {
+		cancel()
+		if err == nil {
+			g.abandon()
+			return nil, nil, ctx.Err()
+		}
+		return nil, nil, err
+	}
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return tx, cancel, nil
 }
 
 // Version returns NilVersion for empty state and rejects corrupt or ambiguous rows.
@@ -507,6 +530,12 @@ func (g *GaussDB) discard() {
 	if g.broken.CompareAndSwap(false, true) {
 		g.stopLock()
 		_ = g.conn.Raw(func(any) error { return sqldriver.ErrBadConn })
+	}
+}
+
+func (g *GaussDB) abandon() {
+	if g.broken.CompareAndSwap(false, true) {
+		g.stopLock()
 	}
 }
 

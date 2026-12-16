@@ -413,3 +413,18 @@ func TestRunRejectsNonUTF8ClientEncoding(t *testing.T) {
 		t.Fatalf("non-UTF8 session = %v", err)
 	}
 }
+
+func TestVersionTransactionTimeoutDiscardsSession(t *testing.T) {
+	g, mock := initializedDriver(t)
+	g.config.StatementTimeout = 10 * time.Millisecond
+	mock.ExpectBegin()
+	mock.ExpectExec(`DELETE FROM`).WillDelayFor(time.Second).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectRollback()
+	mock.ExpectClose()
+	if err := g.SetVersion(-1, false); err == nil {
+		t.Fatal("transaction timeout was ignored")
+	}
+	if err := g.Run(strings.NewReader("SELECT 1;")); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("reused a timed out transaction session: %v", err)
+	}
+}

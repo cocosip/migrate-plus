@@ -253,11 +253,12 @@ func (o *Oracle) SetVersion(version int, dirty bool) (err error) {
 			o.discard()
 		}
 	}()
-	tx, err := o.conn.BeginTx(ctx, nil)
+	tx, releaseTx, err := o.beginSetVersion(ctx)
 	if err != nil {
 		o.discard()
 		return err
 	}
+	defer releaseTx()
 	defer func() {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 			err = errors.Join(err, rollbackErr)
@@ -283,6 +284,28 @@ func (o *Oracle) SetVersion(version int, dirty bool) (err error) {
 		return err
 	}
 	return nil
+}
+
+// beginSetVersion bounds BEGIN with the operation timeout, then detaches the
+// transaction from that cancellation. Otherwise database/sql's asynchronous
+// timeout rollback can close the reserved connection while discard uses Raw.
+func (o *Oracle) beginSetVersion(ctx context.Context) (*sql.Tx, context.CancelFunc, error) {
+	txCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+	tx, err := o.conn.BeginTx(txCtx, nil)
+	if !stop() {
+		cancel()
+		if err == nil {
+			o.abandon()
+			return nil, nil, ctx.Err()
+		}
+		return nil, nil, err
+	}
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return tx, cancel, nil
 }
 
 // Version returns NilVersion for empty state and rejects ambiguous/corrupt history.
@@ -425,6 +448,12 @@ func (o *Oracle) discard() {
 	if o.broken.CompareAndSwap(false, true) {
 		o.stopLock()
 		_ = o.conn.Raw(func(any) error { return sqldriver.ErrBadConn })
+	}
+}
+
+func (o *Oracle) abandon() {
+	if o.broken.CompareAndSwap(false, true) {
+		o.stopLock()
 	}
 }
 
