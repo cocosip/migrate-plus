@@ -1,4 +1,4 @@
-// Package kingbase implements a golang-migrate driver for KingbaseES V9 using the go-kingbase pure-Go client.
+// Package kingbase implements a golang-migrate driver for KingbaseES using the go-kingbase pure-Go client.
 package kingbase
 
 import (

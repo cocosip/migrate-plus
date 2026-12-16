@@ -1,7 +1,10 @@
 # DM Driver Design
 
-Status: DM8 8.1.4.80 native/Oracle driver integration verified, including native
-Drop and cross-schema foreign-key refusal. Conditional acceptance gaps remain.
+Status: DM8 native/Oracle driver integration and standalone acceptance verified
+on 2026-12-16 using DB Version `0x7000d` (build `03134284368-20260318-318144-20149`),
+including native Drop and cross-schema foreign-key refusal; earlier integration
+also passed on 8.1.4.80. DM8 is targeted across builds; MySQL/PostgreSQL server
+modes and conditional acceptance gaps remain unverified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [DM driver guide](../database/dm/README.md).
 
@@ -268,9 +271,9 @@ Verified on a disposable schema: initialization, upstream version/dirty
 conformance, two-connection exclusion, lock survival across COMMIT/ROLLBACK/DDL,
 unlock and Close release, Up and repeated Up, failed-migration dirty state,
 Force/Down, timeout termination, and refusal to replace a closed native
-connection. Unverified: PG mode (7), other server versions, failover, real
-network faults, cross-schema dependencies and materialized views. The full
-integration suite had one failure: `native Drop dependencies` left a
+connection. Unverified: MySQL mode (4), PG mode (7), other server versions or
+builds, failover and real network faults. The full integration suite had one
+failure: `native Drop dependencies` left a
 sequence, procedure, synonym and view behind because the Drop query's
 `PID = -1` filter excluded them. The filter now selects supported standalone
 objects by subtype regardless of PID, with event triggers included and

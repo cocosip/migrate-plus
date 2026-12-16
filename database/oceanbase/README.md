@@ -4,12 +4,16 @@
 real server.** The standalone `cmd/migrate-test` runner passed all applicable
 cases against OceanBase 4.4.2.2 in MySQL and Oracle tenants on 2026-12-16;
 skipped capabilities remain explicit, so coverage is still incomplete.
+OceanBase 4.4.2.2 is verification evidence, not a fixed-version restriction:
+the driver has no release-number gate and detects the tenant mode from native
+server metadata. Other builds and OBProxy paths remain unverified.
 See the [design](../../docs/OCEANBASE_DESIGN.md) for decisions and evidence.
 
 The package implements upstream `database.Driver` using
 `github.com/cocosip/go-oceanbase v0.4.1`. Consumers keep using
 `github.com/golang-migrate/migrate/v4` and import this package to register
-`oceanbase`. Existing Oracle, DM, GaussDB and openGauss drivers are unchanged.
+`oceanbase`. The Oracle, DM, GaussDB, openGauss and KingbaseES drivers remain
+separate packages.
 
 ## Connection configuration
 

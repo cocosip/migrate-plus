@@ -5,11 +5,13 @@ Database-specific designs are maintained separately.
 
 ## 1. Purpose
 
-migrate-plus supplies pure-Go database drivers missing from
-`github.com/golang-migrate/migrate/v4`, initially Oracle and DM (Dameng).
-It also supplies a CLI built from the upstream command layer and selected
-drivers. It is an extension module, not a replacement migration framework or a
-fork of the upstream core.
+migrate-plus supplies pure-Go database drivers for Oracle, DM8, GaussDB,
+openGauss, OceanBase and KingbaseES, extending
+`github.com/golang-migrate/migrate/v4` with databases not covered by its
+built-in driver set (or with compatibility modes not provided there). It also
+supplies a CLI built from the upstream command layer and selected drivers. It
+is an extension module, not a replacement migration framework or a fork of the
+upstream core.
 
 Applications continue to import the upstream migrate package. migrate-plus
 contributes driver packages implementing upstream interfaces. Upstream owns

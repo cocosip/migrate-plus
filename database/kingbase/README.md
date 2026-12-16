@@ -8,6 +8,11 @@ V009R001C010 (V9R1C10) in all four compatibility modes (`oracle`, `mysql`, `pg`
 and `sqlserver`) over TLS with disposable schemas. See the
 [design and evidence](../../docs/KINGBASE_DESIGN.md).
 
+That build is verification evidence, not a fixed-version requirement: the
+driver has no build-number gate and selects behavior from the server's
+`database_mode` and session settings. Other builds and topologies remain
+unverified.
+
 ## Compatibility modes
 
 KingbaseES fixes `database_mode` when an instance is created with `initdb` and

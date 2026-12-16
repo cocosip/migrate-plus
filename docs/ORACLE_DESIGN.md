@@ -1,6 +1,10 @@
 # Oracle Driver Design
 
-Status: implemented. No Oracle server version has been verified yet.
+Status: implemented. Oracle Database 19c Enterprise Edition 19.0.0.0.0 was
+verified on 2026-12-16: the standalone acceptance runner passed 235 cases per
+disposable schema (12 skipped, zero fail/blocked), and the opt-in integration
+suite also passed. Oracle 19c is verification evidence, not a fixed-version cap;
+other releases and deployment topologies remain unverified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [Oracle driver guide](../database/oracle/README.md).
 
@@ -20,7 +24,8 @@ upstream migration engine.
 
 Use `github.com/sijms/go-ora/v2 v2.9.0`, without cgo or an Oracle client
 installation. The target baseline follows go-ora's documented Oracle 10.2+
-range. Target compatibility is distinct from real-server certification.
+range. Target compatibility is distinct from real-server certification; the
+driver has no fixed-release requirement beyond that capability baseline.
 
 Keep portable SQL shared. Add version branches only for documented capability
 differences, with regression fixtures, rather than a separate implementation
@@ -186,6 +191,8 @@ Build, unit tests, lint, race tests and pure-Go target builds follow the shared
 - [Oracle implementation](../database/oracle/)
 - [Oracle usage and operational requirements](../database/oracle/README.md)
 
-No Oracle server version is marked verified without real-server results. The
-implemented capability policy is a compatibility target, not a certification of
-every release or deployment topology.
+Oracle 19c is marked verified based on the 2026-12-16 real-server results
+recorded in this document and the driver guide. Other releases are not marked
+verified without their own real-server results. The implemented capability
+policy is a compatibility target, not a certification of every release or
+deployment topology.

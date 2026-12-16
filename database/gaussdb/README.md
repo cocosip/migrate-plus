@@ -4,8 +4,10 @@ Native Huawei GaussDB driver for `github.com/golang-migrate/migrate/v4`, using
 the pure-Go [Huawei client](https://github.com/huaweicloud-samples/database-gaussdb-go)
 at `github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1` (a prerelease).
 The client's documented server baseline is GaussDB 2.x+. This is a target,
-not a real-server certification: no Huawei GaussDB build has been exercised
-by this repository yet. See the [design and evidence](../../docs/GAUSSDB_DESIGN.md).
+not a fixed-release pin or a real-server certification: no Huawei GaussDB build
+has been exercised by this repository yet. Initialization gates on the
+negotiated compatibility mode, session settings and coordinator topology rather
+than a server build number. See the [design and evidence](../../docs/GAUSSDB_DESIGN.md).
 
 The initial implementation accepts native A and PG compatibility modes and a
 writable UTF8 client session without distributed coordinators. It rejects other modes and

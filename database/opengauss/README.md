@@ -4,7 +4,10 @@ Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
 [`github.com/cocosip/go-opengauss v0.2.0`](https://github.com/cocosip/go-opengauss).
 The driver has been exercised against single-node openGauss 7.0.0 (build
-2397a86f) in PG and A modes over TLS. See the
+2397a86f) in PG and A modes over TLS. That build is verification evidence, not
+a fixed-version requirement: the driver has no build-number gate and selects
+behavior from the negotiated mode and session settings. Other builds and
+topologies remain unverified. See the
 [design and evidence](../../docs/OPENGAUSS_DESIGN.md).
 
 The initial implementation accepts native A and PG compatibility modes and a

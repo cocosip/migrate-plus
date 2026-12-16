@@ -27,8 +27,10 @@ Target compatibility does not imply testing on every version. The driver has
 been exercised against Oracle Database 19c Enterprise Edition Release
 19.0.0.0.0 on 2026-12-16 with disposable non-administrator schemas: the
 standalone acceptance runner passed 235 cases per schema (12 skipped, zero
-fail/blocked), and the opt-in integration suite also passed. Other versions
-remain unverified.
+fail/blocked), and the opt-in integration suite also passed. Oracle 19c is
+verification evidence, not a fixed-version cap; capabilities are selected from
+the runtime version and `COMPATIBLE` checks above. Other releases remain
+unverified.
 
 ## Database account
 

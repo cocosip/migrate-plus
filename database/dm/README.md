@@ -8,12 +8,15 @@ and the [project architecture](../../docs/DESIGN.md) for shared contracts.
 
 ## Compatibility
 
-The target is DM8 across multiple builds. Initialization identifies the product
-from `V$VERSION` and reads the actual schema, case sensitivity and effective
-`BACKSLASH_ESCAPE`. Missing functions, privileges or unsupported settings fail
-initialization. Driver integration tests have passed on DM8 8.1.4.80 in native
-and Oracle compatibility modes, including native Drop and incoming cross-schema
-foreign-key refusal. Conditional acceptance coverage remains incomplete. See the
+The target is DM8 across multiple builds, not one fixed build number.
+Initialization identifies the product from `V$VERSION` and reads the actual
+schema, case sensitivity and effective `BACKSLASH_ESCAPE`. Missing functions,
+privileges or unsupported settings fail initialization. On 2026-12-16, driver
+integration tests and the standalone acceptance runner passed on DM8 DB Version
+`0x7000d` (build `03134284368-20260318-318144-20149`) in native and Oracle
+compatibility modes, including native Drop and incoming cross-schema
+foreign-key refusal. Earlier integration also passed on DM8 8.1.4.80.
+Conditional acceptance coverage remains incomplete. See the
 [lock compatibility finding](../../docs/DM_DESIGN.md#lock-compatibility-finding).
 
 `BACKSLASH_ESCAPE` is a static INI parameter. Initialization reads its active
@@ -26,17 +29,18 @@ neither compatibility mode nor a default value substitutes for this check.
 
 | Server `COMPATIBLE_MODE` | Target | Real-server verification |
 |---|---|---|
-| 0 | Native DM | Driver integration passed on 8.1.4.80; conditional acceptance gaps remain |
-| 2 | Oracle compatibility | Driver integration passed on 8.1.4.80; conditional acceptance gaps remain |
-| 4 | MySQL compatibility | Not run |
-| 7 | PostgreSQL compatibility | Not run |
+| 0 | Native DM | Integration and acceptance passed on 2026-12-16 (DB Version `0x7000d`, build `03134284368-20260318-318144-20149`); conditional acceptance gaps remain |
+| 2 | Oracle compatibility | Integration and acceptance passed on 2026-12-16 (DB Version `0x7000d`, build `03134284368-20260318-318144-20149`); conditional acceptance gaps remain |
+| 4 | MySQL compatibility | Implemented; not run (no MySQL-mode server was available in the verified environment) |
+| 7 | PostgreSQL compatibility | Implemented; not run (no PostgreSQL-mode server was available in the verified environment) |
 
 All modes use DM-native metadata, SQL and locking. These modes do not implement
 the corresponding database completely. The client's separate `compatibleMode`
 option accepts 0/1/2 in this client release; it does not select server mode.
 The driver changes neither setting and does not rewrite migration dialects or
 select migration directories. Write numbered SQL for the actual DM configuration.
-DM7 and cluster/failover-wide locking are outside the verified scope.
+DM7 is outside the DM8 target scope; cluster/failover-wide locking is outside
+the verified scope.
 
 ## Usage
 
@@ -215,6 +219,12 @@ sentinel preservation. Missing optional prerequisites are reported as skipped.
 Run against an older and a recent DM8 build in each target mode; record exact
 build, case, escaping, DDL commit settings and results before claiming tested
 compatibility. See [design and source references](../../docs/DM_DESIGN.md).
+
+On 2026-12-16, integration passed in native and Oracle modes on DM8 DB Version
+`0x7000d` (build `03134284368-20260318-318144-20149`). Both paired schemas in
+each mode completed the standalone acceptance runner with 251 pass and 16
+skipped cases, zero fail/blocked and clean cleanup. Skipped cases leave
+coverage incomplete and do not certify MySQL or PostgreSQL server modes.
 
 For a standalone database/sql comparison of legacy SELECT, bound SELECT and
 anonymous-block calls, set `MIGRATE_PLUS_DM_LOCK_PROBE_DSN` to a native DM DSN

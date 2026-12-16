@@ -298,14 +298,14 @@ are compatibility restrictions of this deployment, not portable SQL;
 skipped/not_applicable entries are not support claims.
 
 These results cover this server build, topology, account class, TLS mode and
-the SQL exercised by the suite. Not verified: other KingbaseES builds/modes
-beyond the four tested here, multi-host/failover or `target_session_attrs`
-read-write selection, plaintext connections, TLS certificate verification
-modes beyond `sslmode=require`, authentication methods other than the deployed
-SCRAM, administrator accounts, concurrent-migration behavior beyond the lock
-tests, compatibility-only dictionary objects outside `pg_catalog`, and the
-skipped/not_applicable acceptance capabilities listed in the reports. Unit tests
-alone do not establish real-server compatibility.
+the SQL exercised by the suite. Not verified: other KingbaseES builds,
+compatibility behavior beyond the four tested modes, multi-host/failover or
+`target_session_attrs` read-write selection, plaintext connections, TLS
+certificate verification modes beyond `sslmode=require`, authentication methods
+other than the deployed SCRAM, administrator accounts, concurrent-migration
+behavior beyond the lock tests, compatibility-only dictionary objects outside
+`pg_catalog`, and the skipped/not_applicable acceptance capabilities listed in
+the reports. Unit tests alone do not establish real-server compatibility.
 
 ## 10. Sources and unresolved evidence
 

@@ -91,10 +91,9 @@ executes `GRANT SELECT, REFERENCES ON mp_external TO <peer>` using its own
 object-owner rights, not an administrator login. The same owner grant is used
 by the Oracle profile. For Oracle Database 19c tests, the migration accounts
 also need `EXECUTE_CATALOG_ROLE` (or direct `EXECUTE` on `SYS.DBMS_LOCK`) and
-`SELECT ANY TABLE` (with `SELECT_CATALOG_ROLE`/`SELECT ANY DICTIONARY` as
-needed) so peer dependencies are visible to Drop preflight. OceanBase
-Oracle-mode inventory ignores the `DATABASE` self row and `generated='Y'`
-identity sequences.
+`SELECT ANY TABLE` so peer dependencies are visible to Drop preflight.
+OceanBase Oracle-mode inventory ignores the `DATABASE` self row and
+`generated='Y'` identity sequences.
 
 ## Coverage and results
 

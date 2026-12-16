@@ -15,56 +15,39 @@ Command-line users install `migrate-plus`, which retains upstream commands and
 flags and compiles in the selected database drivers. Existing upstream drivers
 are reused by import when selected; additional drivers belong to this project.
 
-## Current status
+## Database support
 
-Oracle is implemented with `github.com/sijms/go-ora/v2 v2.9.0`. Its target range
-follows go-ora's documented Oracle 10.2+ baseline. The driver reads the server
-version and `COMPATIBLE` at connection time to select supported capabilities.
-It has been exercised against Oracle Database 19c Enterprise Edition Release
-19.0.0.0.0 on 2026-12-16 with disposable non-administrator schemas; other
-versions remain unverified. See the [Oracle driver guide](database/oracle/README.md)
-for account setup, SQL restrictions and tests.
+migrate-plus adds six pure-Go database drivers to
+`golang-migrate/migrate`: **Oracle, DM, GaussDB, openGauss, OceanBase and
+KingbaseES**. The distributed `migrate-plus` CLI imports all six; library builds
+include only the driver packages they blank-import, and upstream drivers remain
+available from upstream.
 
-DM8 is implemented with `gitee.com/chunanyong/dm v1.8.23`, targeting native,
-Oracle, MySQL and PostgreSQL compatibility modes through DM-native operations.
-It has been exercised against DM8 DB Version `0x7000d` (build
-`03134284368-20260318-318144-20149`) in native and Oracle modes on 2026-12-16;
-MySQL and PostgreSQL server modes remain unverified. See the
-[DM driver guide](database/dm/README.md) for prerequisites, mode distinctions,
-SQL restrictions and opt-in tests.
+| URL scheme | Database and supported modes | Native Go client | Support scope and verification |
+|---|---|---|---|
+| `oracle` | Oracle Database; user SQL must follow the target server's Oracle dialect | `github.com/sijms/go-ora/v2 v2.9.0` | Supported baseline is Oracle **10.2+** (go-ora's documented baseline). Initialization checks the server version and `COMPATIBLE`, selecting only capabilities that differ between releases (such as 30-byte versus 128-byte migration-table names). Verified on Oracle Database 19c Enterprise Edition 19.0.0.0.0 (2026-12-16); other releases are not individually certified. |
+| `dm` | DM8 native, Oracle, MySQL and PostgreSQL compatibility modes (`COMPATIBLE_MODE` 0, 2, 4 and 7); metadata, SQL and locking are DM-native | `gitee.com/chunanyong/dm v1.8.23` | Targets DM8 across builds, not one fixed build. Verified on DM8 DB Version `0x7000d` (build `03134284368-20260318-318144-20149`) in native and Oracle modes; MySQL and PostgreSQL server modes are implemented but not server-verified here. DM7 is outside the DM8 target scope; cluster/failover-wide locking is unverified. |
+| `gaussdb` | Huawei GaussDB native A and PG compatibility modes; writable UTF8 sessions without distributed coordinators | `github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1` | GaussDB **2.x+** is the client library's documented baseline, not a fixed-release pin. Initialization gates on the negotiated A/PG mode and coordinator topology. No Huawei GaussDB server has been verified in this repository yet. GaussDB(for MySQL), PostgreSQL and openGauss are separate products/drivers. |
+| `opengauss` | openGauss A and PG compatibility modes; writable UTF8 sessions without distributed coordinators | `github.com/cocosip/go-opengauss v0.2.0` | Not tied to one openGauss release or build; behavior is selected from the negotiated mode and session settings. Verified on single-node openGauss 7.0.0 (build 2397a86f) in PG and A modes over TLS; other builds and topologies remain unverified. B/C/D modes are rejected; plain PostgreSQL uses the upstream driver. |
+| `oceanbase` | OceanBase MySQL and Oracle compatibility tenants, auto-detected | `github.com/cocosip/go-oceanbase v0.4.1` | Not tied to one OceanBase release; tenant mode and capabilities are read from native server metadata. Verified on OceanBase 4.4.2.2 in both MySQL and Oracle tenants (2026-12-16); other builds, OBProxy paths and skipped capabilities remain unverified. |
+| `kingbase` | KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes; mode detected from the server's `database_mode` setting | `github.com/cocosip/go-kingbase v0.2.0` | Targets KingbaseES builds exposing these modes over its PostgreSQL-derived protocol; there is no fixed build-number gate. Verified on KingbaseES V009R001C010 (V9R1C10) in all four modes over TLS with disposable schemas (2026-12-16); other builds, multi-host/failover deployments and skipped capabilities remain unverified. |
 
-GaussDB is implemented with Huawei's native pure-Go client
-`github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1`. The client targets
-GaussDB 2.x+; this driver initially accepts A/PG modes without distributed
-coordinators. No Huawei server build has been verified yet. See the
-[GaussDB driver guide](database/gaussdb/README.md) for SQL restrictions and tests.
+Release and build numbers in this table are verification evidence, not an
+allow-list of supported versions. Unless a driver has an explicit protocol
+baseline (Oracle 10.2+ and the GaussDB client's 2.x+ baseline) or a documented
+product-generation scope (DM8), initialization accepts compatible servers based
+on negotiated modes, session settings and catalog capabilities, and rejects
+combinations it cannot handle safely. User migration SQL is executed as written
+and is not translated between dialects or versions. See each driver guide for
+account prerequisites, SQL restrictions, Drop boundaries and opt-in destructive
+tests.
 
-openGauss is implemented with the pure-Go client
-`github.com/cocosip/go-opengauss v0.2.0`. The driver accepts A/PG compatibility
-modes without distributed coordinators. It was exercised against single-node
-openGauss 7.0.0 (build 2397a86f) in PG and A modes over TLS; other builds and
-topologies remain unverified. See the
-[openGauss driver guide](database/opengauss/README.md) for connection strings,
-SQL restrictions and tests.
+The optional `cmd/migrate-test` acceptance runner covers these drivers and
+modes against explicitly disposable schemas. Its reports keep skipped and
+`not_applicable` cases visible; skipped capabilities are coverage gaps, not
+support claims. See [migration testing](docs/MIGRATION_TESTING.md).
 
 Go 1.26 or newer is required; CI uses Go 1.27.x with `CGO_ENABLED=0`.
-The CLI includes Oracle, DM, GaussDB, openGauss, OceanBase, KingbaseES and the upstream file source.
-
-OceanBase MySQL and Oracle tenants are supported by one driver using the native
-pure-Go client `github.com/cocosip/go-oceanbase v0.4.1`, with mode auto-detection.
-The driver has been exercised against OceanBase 4.4.2.2 in both MySQL and Oracle
-tenants on 2026-12-16; skipped capabilities remain explicit. See the
-[OceanBase driver guide](database/oceanbase/README.md) for connection strings,
-account prerequisites, SQL restrictions and opt-in tests.
-
-KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes are supported by
-one driver using the pure-Go client `github.com/cocosip/go-kingbase v0.2.0`. The
-driver detects the mode from the server's `database_mode` setting and has been
-exercised against KingbaseES V009R001C010 (V9R1C10) in all four modes over TLS
-with disposable schemas. The repository `cmd/migrate-test` runner includes four
-KingbaseES profiles for Oracle, MySQL, PG and SQL Server modes. See the
-[KingbaseES driver guide](database/kingbase/README.md) for connection strings,
-mode and SQL restrictions, and opt-in tests.
 
 ```sh
 go run ./cmd/migrate-plus -help
@@ -118,7 +101,8 @@ to be copied into migrate-plus. A compiled upstream CLI cannot discover an
 additional Go driver at runtime; that driver must be included in a CLI build.
 
 Oracle uses a session lock that survives DDL commits. The migration account
-requires `EXECUTE ON SYS.DBMS_LOCK`, `DBMS_UTILITY`, and the privileges/quota
+requires `EXECUTE ON SYS.DBMS_LOCK` (or `EXECUTE_CATALOG_ROLE` where direct
+grants on SYS packages are restricted), `DBMS_UTILITY`, and the privileges/quota
 required by its scripts. User SQL is executed as written, without automatic
 conversion between Oracle versions. See [Oracle setup, script rules, and tests](database/oracle/README.md).
 
