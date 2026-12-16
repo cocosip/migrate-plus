@@ -266,11 +266,12 @@ configuration and point `MIGRATE_TEST_KINGBASE_{ORACLE,MYSQL,PG,SQLSERVER}` at
 an empty disposable schema per mode, for example
 `kingbase://user:password@host:54323/database?search_path=mp_test&sslmode=require`.
 Then run `go run ./cmd/migrate-test -config targets.local.json -target kingbase-pg -report migration-report.json`.
-On 2026-12-16 all four profiles had zero fail/blocked cases and clean cleanups:
-PG 246 pass/21 skipped, Oracle 220/16, MySQL 265/19 plus 2 explicit
-`not_applicable`, SQL Server 238/23. Exit code remains 1 and `complete=false`
-because skipped capabilities and the missing second target/fault-injection
-facility make coverage incomplete; skipped/not_applicable cases are not support
-claims. Other builds, multi-host/failover deployments, plaintext connections,
-other authentication methods, administrator accounts, compatibility-only
-objects outside `pg_catalog` and those skipped capabilities remain unverified.
+On 2026-12-16 both members of a paired-schema setup for each profile had zero
+fail/blocked cases and clean cleanups: PG 247 pass/20 skipped, Oracle 221/15,
+MySQL 266/18 plus 2 explicit `not_applicable`, SQL Server 239/22. Exit code
+remains 1 and `complete=false` because skipped capabilities and the missing
+external fault-injection facility make coverage incomplete;
+skipped/not_applicable cases are not support claims. Other builds,
+multi-host/failover deployments, plaintext connections, other authentication
+methods, administrator accounts, compatibility-only objects outside
+`pg_catalog` and those skipped capabilities remain unverified.

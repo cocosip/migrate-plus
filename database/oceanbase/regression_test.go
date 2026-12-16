@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -13,7 +14,7 @@ import (
 )
 
 func versionColumnRows() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{objectNameColumn, "type", "precision", "scale", "nullable"})
+	return sqlmock.NewRows([]string{objectNameColumn, "type", "precision", "scale", "nullable", "column_type"})
 }
 
 func TestSetVersionRollbackPreservesOriginalError(t *testing.T) {
@@ -79,7 +80,7 @@ func TestNilVersionState(t *testing.T) {
 func TestValidateExistingVersionColumns(t *testing.T) {
 	for _, mode := range []ob.CompatibilityMode{ob.CompatibilityModeMySQL, ob.CompatibilityModeOracle} {
 		d, mock := mockDriver(t, mode)
-		mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().AddRow("VERSION", "NUMBER", 19, 0, "N").AddRow("DIRTY", "NUMBER", 1, 0, "N"))
+		mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().AddRow("VERSION", "NUMBER", 19, 0, "N", nil).AddRow("DIRTY", "NUMBER", 1, 0, "N", nil))
 		if err := d.validateVersionColumns(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +88,7 @@ func TestValidateExistingVersionColumns(t *testing.T) {
 		if version, dirty, err := d.Version(); err != nil || version != 7 || !dirty {
 			t.Fatalf("existing state=%d %v %v", version, dirty, err)
 		}
-		mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().AddRow("VERSION", "NUMBER", 19, 1, "N").AddRow("DIRTY", "NUMBER", 1, 0, "N"))
+		mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().AddRow("VERSION", "NUMBER", 19, 1, "N", nil).AddRow("DIRTY", "NUMBER", 1, 0, "N", nil))
 		if err := d.validateVersionColumns(context.Background()); err == nil {
 			t.Fatal("accepted fractional version column")
 		}
@@ -99,9 +100,9 @@ func TestValidateExistingVersionColumnsRejectsNarrowVersion(t *testing.T) {
 		d, mock := mockDriver(t, mode)
 		rows := versionColumnRows()
 		if mode == ob.CompatibilityModeMySQL {
-			rows.AddRow("VERSION", "TINYINT", 3, 0, "NO").AddRow("DIRTY", "TINYINT", 3, 0, "NO")
+			rows.AddRow("VERSION", "TINYINT", 3, 0, "NO", "tinyint(4)").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)")
 		} else {
-			rows.AddRow("VERSION", "NUMBER", 10, 0, "N").AddRow("DIRTY", "NUMBER", 1, 0, "N")
+			rows.AddRow("VERSION", "NUMBER", 10, 0, "N", nil).AddRow("DIRTY", "NUMBER", 1, 0, "N", nil)
 		}
 		mock.ExpectQuery(`SELECT column_name`).WillReturnRows(rows)
 		if err := d.validateVersionColumns(context.Background()); err == nil {
@@ -113,15 +114,15 @@ func TestValidateExistingVersionColumnsRejectsNarrowVersion(t *testing.T) {
 func TestValidateExistingVersionColumnsRejectsUnsignedMySQLVersion(t *testing.T) {
 	d, mock := mockDriver(t, ob.CompatibilityModeMySQL)
 	mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().
-		AddRow("VERSION", "BIGINT", 20, 0, "NO").AddRow("DIRTY", "TINYINT", 3, 0, "NO"))
+		AddRow("VERSION", "BIGINT", 20, 0, "NO", "bigint(20) unsigned").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
 	if err := d.validateVersionColumns(context.Background()); err == nil {
 		t.Fatal("accepted an unsigned BIGINT version column that cannot store NilVersion")
 	}
 	d, mock = mockDriver(t, ob.CompatibilityModeMySQL)
 	mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().
-		AddRow("VERSION", "BIGINT", 19, 0, "NO").AddRow("DIRTY", "TINYINT", 3, 0, "NO"))
+		AddRow("VERSION", "BIGINT", 20, 0, "NO", "bigint(20)").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
 	if err := d.validateVersionColumns(context.Background()); err != nil {
-		t.Fatalf("rejected a signed BIGINT version column: %v", err)
+		t.Fatalf("rejected a signed OceanBase BIGINT version column: %v", err)
 	}
 }
 
@@ -135,6 +136,22 @@ func TestOperationErrorPreservesServerDetails(t *testing.T) {
 	}
 	if err := d.operationError(context.Background(), "lost", io.EOF); !errors.As(err, &operationErr) || !errors.Is(operationErr.OrigErr, io.EOF) || !d.broken.Load() {
 		t.Fatalf("network error=%v", err)
+	}
+}
+
+func TestRejectTemporaryVersionTable(t *testing.T) {
+	d, mock := mockDriver(t, ob.CompatibilityModeMySQL)
+	mock.ExpectQuery(`SHOW CREATE TABLE`).WillReturnRows(sqlmock.NewRows([]string{"Table", "Create Table"}).
+		AddRow("history", "CREATE TEMPORARY TABLE `history` (`version` bigint(20) NOT NULL)"))
+	if err := d.rejectTemporaryVersionTable(context.Background()); err == nil || !strings.Contains(err.Error(), "permanent ordinary table") {
+		t.Fatalf("accepted session-temporary history: %v", err)
+	}
+
+	d, mock = mockDriver(t, ob.CompatibilityModeMySQL)
+	mock.ExpectQuery(`SHOW CREATE TABLE`).WillReturnRows(sqlmock.NewRows([]string{"Table", "Create Table"}).
+		AddRow("history", "CREATE TABLE `history` (`version` bigint(20) NOT NULL)"))
+	if err := d.rejectTemporaryVersionTable(context.Background()); err != nil {
+		t.Fatalf("rejected permanent history: %v", err)
 	}
 }
 

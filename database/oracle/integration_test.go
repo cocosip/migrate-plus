@@ -156,6 +156,11 @@ func integrationCrossSchema(t *testing.T, raw string) {
 	if first.schema == other.schema {
 		t.Fatal("cross-schema test requires two distinct schemas")
 	}
+	t.Cleanup(func() {
+		if err := other.Drop(); err != nil {
+			t.Errorf("cleanup peer Oracle schema: %v", err)
+		}
+	})
 	if err := first.exec(`CREATE TABLE migrate_plus_external (id NUMBER PRIMARY KEY)`); err != nil {
 		t.Fatal(err)
 	}

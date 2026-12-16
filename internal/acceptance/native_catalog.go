@@ -166,7 +166,7 @@ UNION ALL SELECT pg_catalog.pg_describe_object(d.classid,d.objid,0), 'UNSUPPORTE
 		args = []any{c.info.Schema}
 	case driverOceanBase:
 		if c.target.Mode == driverOracle {
-			query = `SELECT object_name, object_type FROM ALL_OBJECTS WHERE owner = :1 AND subobject_name IS NULL AND object_type NOT IN ('INDEX','LOB','PACKAGE BODY','TYPE BODY')`
+			query = `SELECT object_name, object_type FROM ALL_OBJECTS WHERE owner = :1 AND subobject_name IS NULL AND generated = 'N' AND secondary = 'N' AND object_type NOT IN ('INDEX','LOB','PACKAGE BODY','TYPE BODY','DATABASE')`
 			args = []any{c.info.Schema}
 		} else {
 			query = `SELECT table_name, CASE table_type WHEN 'BASE TABLE' THEN 'TABLE' WHEN 'VIEW' THEN 'VIEW' ELSE table_type END FROM information_schema.tables WHERE table_schema = ?
@@ -348,7 +348,7 @@ func (c *connection) oceanbaseIdentity(ctx context.Context) (serverInfo, string,
 	server = c.endpoint() + "/" + clusterID
 	if info.Mode == driverOracle {
 		var count int
-		if err := c.conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM SESSION_ROLES WHERE ROLE IN ('DBA','SYSDBA')`).Scan(&count); err != nil {
+		if err := c.conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM USER_ROLE_PRIVS WHERE GRANTED_ROLE IN ('DBA','SYSDBA')`).Scan(&count); err != nil {
 			return info, "", "", false, err
 		}
 		admin = count > 0

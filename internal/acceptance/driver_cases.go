@@ -294,7 +294,7 @@ func (s *suite) temporaryMySQL() (result error) {
 	if err == nil {
 		return errors.Join(fmt.Errorf("accepted session-temporary migration history"), d.Close())
 	}
-	return expectDiagnostic(err, "server error 1050 (")
+	return expectDiagnostic(err, "migration state must be a permanent ordinary table")
 }
 
 func (s *suite) lockLifecycle() error {
@@ -392,7 +392,7 @@ func (s *suite) initializationTimeout() (result error) {
 
 func (s *suite) statementTimeout() error {
 	driverTimeout := 100 * time.Millisecond
-	if s.target.Driver == driverKingbase {
+	if s.target.Driver == driverKingbase || s.target.Driver == driverOceanBase {
 		// Initialization performs several catalog round trips before the timed statement.
 		driverTimeout = time.Second
 	}

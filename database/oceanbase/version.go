@@ -102,6 +102,9 @@ func (d *OceanBase) ensureVersionTable() (err error) {
 	if err := d.operationError(ctx, query, d.conn.QueryRowContext(ctx, query, d.schema, d.config.MigrationsTable).Scan(&count)); err != nil {
 		return err
 	}
+	if err := d.rejectTemporaryVersionTable(ctx); err != nil {
+		return err
+	}
 	if count != 0 {
 		if err := d.validateVersionColumns(ctx); err != nil {
 			return err
@@ -118,18 +121,41 @@ func (d *OceanBase) ensureVersionTable() (err error) {
 	return d.execContext(ctx, `CREATE TABLE `+d.versionTable()+` (`+columns+`)`+suffix)
 }
 
+func (d *OceanBase) rejectTemporaryVersionTable(ctx context.Context) error {
+	if d.mode != ob.CompatibilityModeMySQL {
+		return nil
+	}
+	// OceanBase hides session-temporary tables from information_schema and allows
+	// creating a permanent table with the same name; only SHOW CREATE sees the shadow.
+	query := `SHOW CREATE TABLE ` + d.versionTable()
+	var name, create string
+	err := d.conn.QueryRowContext(ctx, query).Scan(&name, &create)
+	if err != nil {
+		var native *ob.Error
+		if errors.As(err, &native) && native.Code == 1146 {
+			return nil
+		}
+		return d.operationError(ctx, query, err)
+	}
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(create)), "CREATE TEMPORARY TABLE") {
+		return fmt.Errorf("oceanbase: migration state must be a permanent ordinary table, not a session-temporary table")
+	}
+	return nil
+}
+
 func (d *OceanBase) validateVersionColumns(ctx context.Context) error {
-	query := `SELECT column_name, data_type, numeric_precision, COALESCE(numeric_scale, 0), is_nullable FROM information_schema.columns WHERE table_schema = ? AND table_name = ?`
+	query := `SELECT column_name, data_type, numeric_precision, COALESCE(numeric_scale, 0), is_nullable, column_type FROM information_schema.columns WHERE table_schema = ? AND table_name = ?`
 	if d.mode == ob.CompatibilityModeOracle {
-		query = `SELECT column_name, data_type, data_precision, NVL(data_scale, 0), nullable FROM ALL_TAB_COLUMNS WHERE owner = :1 AND table_name = :2`
+		query = `SELECT column_name, data_type, data_precision, NVL(data_scale, 0), nullable, NULL FROM ALL_TAB_COLUMNS WHERE owner = :1 AND table_name = :2`
 	}
 	seen := make(map[string]bool)
 	return d.query(ctx, query, func(rows *sql.Rows) error {
 		for rows.Next() {
 			var name, kind, nullable string
+			var columnType sql.NullString
 			var precision sql.NullInt64
 			var scale int
-			if err := rows.Scan(&name, &kind, &precision, &scale, &nullable); err != nil {
+			if err := rows.Scan(&name, &kind, &precision, &scale, &nullable, &columnType); err != nil {
 				return err
 			}
 			name = strings.ToLower(name)
@@ -140,8 +166,9 @@ func (d *OceanBase) validateVersionColumns(ctx context.Context) error {
 			valid := false
 			switch name {
 			case "version":
-				// MySQL BIGINT UNSIGNED reports numeric_precision 20 and cannot store NilVersion.
-				valid = (kind == "bigint" && (d.mode == ob.CompatibilityModeOracle || precision.Valid && precision.Int64 == 19)) ||
+				// OceanBase reports BIGINT precision 19 or 20; UNSIGNED lacks the NilVersion range.
+				unsigned := strings.Contains(strings.ToLower(columnType.String), "unsigned")
+				valid = (kind == "bigint" && !unsigned && precision.Valid && precision.Int64 >= 19) ||
 					((kind == "number" || kind == "decimal") && (!precision.Valid || precision.Int64 >= 19))
 			case "dirty":
 				valid = kind == "bigint" || kind == "tinyint" || kind == "smallint" || kind == "int" || kind == "integer" || ((kind == "number" || kind == "decimal") && (!precision.Valid || precision.Int64 >= 1))

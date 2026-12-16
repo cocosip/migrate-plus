@@ -1,8 +1,12 @@
 # OceanBase Driver Design
 
-Status: implemented and included in the distributed CLI. Unit tests use sqlmock;
-opt-in integration tests exist but have not been run, so no OceanBase server
-version, proxy path or compatibility mode is certified.
+Status: implemented and included in the distributed CLI. Unit tests use sqlmock.
+The standalone `cmd/migrate-test` acceptance runner has been run against
+OceanBase 4.4.2.2 direct connections in MySQL and Oracle tenants on 2026-12-16
+with zero fail/blocked cases; skipped capabilities remain explicit. Opt-in
+integration tests `TestIntegrationMySQL` and `TestIntegrationOracle` also passed
+against that build on the same date. Proxy paths, other server versions and
+uncovered capabilities remain uncertified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [OceanBase driver guide](../database/oceanbase/README.md).
 
@@ -180,13 +184,19 @@ Required local checks are `go build ./...`, `go test ./... -count=1`,
 `git diff --check`, plus the existing pure-Go six-platform builds and Linux race
 job.
 
-Unverified until run on real servers: lock behavior per mode (Oracle
-`DBMS_LOCK` availability, `EXECUTE` privilege and `FALSE` survival across DDL;
-MySQL functions and OBProxy support; `IS_USED_LOCK` against `CONNECTION_ID()`),
-session-variable probes in Oracle mode, `lower_case_table_names` and catalog
-column visibility, legacy history column types, identifier case, inline `WITH`
-routines, Oracle materialized-view backing objects, and wire-level paths (OUT
-binds, negotiated multi-statements, cancellation, session loss) that need a
-protocol-peer test. Record the server version, mode, direct or proxy path and
-package privileges with every result, and preserve failures until the driver,
-server or privilege cause is established.
+The 4.4.2.2 direct-connection acceptance run covered MySQL and Oracle lock
+lifecycle, contention and DDL/commit/rollback survival, timeout discard, history
+state, catalog visibility, identifier case, SQL framing, type round-trips and
+Drop dependency ordering. Oracle `DBMS_LOCK` `EXECUTE` and `FALSE` survival are
+confirmed on that build; `SELECT ANY TABLE` is required for peer views to be
+visible in `ALL_DEPENDENCIES`, and incoming foreign keys are checked directly
+from `ALL_CONSTRAINTS` `R_OWNER`.
+
+Still unverified: OBProxy and other server builds, MySQL `IS_USED_LOCK`
+behavior behind a proxy, protocol-peer paths (OUT binds, negotiated
+multi-statements, cancellation and session-loss detection beyond injected fault
+cases), legacy history column encodings, Oracle materialized-view backing
+objects, and runtime failures that need external network disruption/KILL
+facilities. Record the server version, mode, direct or proxy path and package
+privileges with every result, and preserve failures until the driver, server or
+privilege cause is established.

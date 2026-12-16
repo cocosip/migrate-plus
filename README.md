@@ -20,13 +20,18 @@ are reused by import when selected; additional drivers belong to this project.
 Oracle is implemented with `github.com/sijms/go-ora/v2 v2.9.0`. Its target range
 follows go-ora's documented Oracle 10.2+ baseline. The driver reads the server
 version and `COMPATIBLE` at connection time to select supported capabilities.
-Real-server verification is separate from that compatibility target; no server
-version has been verified by this repository yet.
+It has been exercised against Oracle Database 19c Enterprise Edition Release
+19.0.0.0.0 on 2026-12-16 with disposable non-administrator schemas; other
+versions remain unverified. See the [Oracle driver guide](database/oracle/README.md)
+for account setup, SQL restrictions and tests.
 
 DM8 is implemented with `gitee.com/chunanyong/dm v1.8.23`, targeting native,
 Oracle, MySQL and PostgreSQL compatibility modes through DM-native operations.
-No DM server build has been verified yet. See the [DM driver guide](database/dm/README.md)
-for prerequisites, mode distinctions, SQL restrictions and opt-in tests.
+It has been exercised against DM8 DB Version `0x7000d` (build
+`03134284368-20260318-318144-20149`) in native and Oracle modes on 2026-12-16;
+MySQL and PostgreSQL server modes remain unverified. See the
+[DM driver guide](database/dm/README.md) for prerequisites, mode distinctions,
+SQL restrictions and opt-in tests.
 
 GaussDB is implemented with Huawei's native pure-Go client
 `github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1`. The client targets
@@ -47,9 +52,10 @@ The CLI includes Oracle, DM, GaussDB, openGauss, OceanBase, KingbaseES and the u
 
 OceanBase MySQL and Oracle tenants are supported by one driver using the native
 pure-Go client `github.com/cocosip/go-oceanbase v0.4.1`, with mode auto-detection.
-No OceanBase server build has been verified yet. See the
+The driver has been exercised against OceanBase 4.4.2.2 in both MySQL and Oracle
+tenants on 2026-12-16; skipped capabilities remain explicit. See the
 [OceanBase driver guide](database/oceanbase/README.md) for connection strings,
-lock requirements, SQL restrictions and opt-in tests.
+account prerequisites, SQL restrictions and opt-in tests.
 
 KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes are supported by
 one driver using the pure-Go client `github.com/cocosip/go-kingbase v0.2.0`. The

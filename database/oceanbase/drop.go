@@ -69,9 +69,8 @@ SELECT 1 FROM information_schema.view_table_usage WHERE table_schema = ? AND vie
 ) dependencies`
 	if d.mode == ob.CompatibilityModeOracle {
 		query = `SELECT COUNT(*) FROM (
-SELECT 1 FROM ALL_CONSTRAINTS child JOIN ALL_CONSTRAINTS parent
-ON parent.owner = child.r_owner AND parent.constraint_name = child.r_constraint_name
-WHERE child.constraint_type = 'R' AND parent.owner = :1 AND child.owner <> :2
+SELECT 1 FROM ALL_CONSTRAINTS child
+WHERE child.constraint_type = 'R' AND child.r_owner = :1 AND child.owner <> :2
 UNION ALL
 SELECT 1 FROM ALL_DEPENDENCIES WHERE referenced_owner = :3 AND owner <> :4
 AND referenced_link_name IS NULL) dependencies`
@@ -96,7 +95,7 @@ ORDER BY kind DESC, table_name`
 	args := []any{d.schema, d.schema, d.schema, d.schema}
 	if d.mode == ob.CompatibilityModeOracle {
 		query = `SELECT object_name, object_type FROM ALL_OBJECTS WHERE owner = :1 AND subobject_name IS NULL
-AND generated = 'N' AND secondary = 'N' AND object_type NOT IN ('INDEX', 'LOB', 'PACKAGE BODY', 'TYPE BODY')
+AND generated = 'N' AND secondary = 'N' AND object_type NOT IN ('INDEX', 'LOB', 'PACKAGE BODY', 'TYPE BODY', 'DATABASE')
 AND object_name NOT LIKE 'BIN$%' ORDER BY DECODE(object_type, 'TRIGGER', 0, 'MATERIALIZED VIEW', 1, 'VIEW', 2, 'TABLE', 3, 'TYPE', 9, 5), object_name`
 		args = []any{d.schema}
 	}

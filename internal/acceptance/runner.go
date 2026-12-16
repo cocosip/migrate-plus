@@ -396,14 +396,14 @@ func expectError(err error, class string) error {
 	}
 	text := strings.ToLower(err.Error())
 	matches := map[string][]string{
-		"missing-object": {"ora-00942", "does not exist", "doesn't exist", "unknown table", "invalid table", "无效的表", "不存在"},
-		errorUnique:      {"ora-00001", "23505", "duplicate entry", "duplicate key", "unique constraint", "唯一"},
-		errorNull:        {"ora-01400", "23502", "cannot be null", "not-null constraint", "非空"},
-		errorForeignKey:  {"ora-02291", "23503", "foreign key constraint", "外键", "引用约束"},
-		errorCheck:       {"ora-02290", "23514", "check constraint", "检查约束", "check约束"},
-		"object-exists":  {"error -2116:", "error -2124:"},
-		"overflow":       {"ora-01438", "22003", "out of range", "numeric field overflow", "超出", "精度", "error -6149:"},
-		"syntax":         {"ora-009", "42601", "syntax", "语法"},
+		"missing-object": {"ora-00942", "obe-00942", "does not exist", "doesn't exist", "unknown table", "invalid table", "无效的表", "不存在"},
+		errorUnique:      {"ora-00001", "obe-00001", "23505", "duplicate entry", "duplicate key", "unique constraint", "唯一"},
+		errorNull:        {"ora-01400", "obe-01400", "23502", "cannot be null", "cannot insert null", "not-null constraint", "非空"},
+		errorForeignKey:  {"ora-02291", "obe-02291", "23503", "foreign key constraint", "parent key not found", "外键", "引用约束"},
+		errorCheck:       {"ora-02290", "obe-02290", "23514", "check constraint", "检查约束", "check约束"},
+		"object-exists":  {"error -2116:", "error -2124:", "obe-00955"},
+		"overflow":       {"ora-01438", "obe-01438", "22003", "out of range", "numeric field overflow", "decrease precision or scale not supported", "超出", "精度", "error -6149:"},
+		"syntax":         {"ora-009", "obe-009", "42601", "syntax", "语法"},
 	}
 	for _, token := range matches[class] {
 		if strings.Contains(text, token) {

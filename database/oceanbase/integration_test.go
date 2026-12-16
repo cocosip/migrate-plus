@@ -28,6 +28,13 @@ func TestIntegrationOracle(t *testing.T) {
 	runIntegration(t, "MIGRATE_PLUS_OCEANBASE_ORACLE_TEST_URL", ob.CompatibilityModeOracle)
 }
 
+func integrationInteger(mode ob.CompatibilityMode) string {
+	if mode == ob.CompatibilityModeOracle {
+		return "NUMBER(19)"
+	}
+	return "BIGINT"
+}
+
 func runIntegration(t *testing.T, env string, mode ob.CompatibilityMode) {
 	raw := os.Getenv(env)
 	if raw == "" {
@@ -36,7 +43,7 @@ func runIntegration(t *testing.T, env string, mode ob.CompatibilityMode) {
 	if got := openTestDriver(t, raw).mode; got != mode {
 		t.Fatalf("%s targets mode %v, want %v", env, got, mode)
 	}
-	probe := []byte("CREATE TABLE migrate_plus_probe(id BIGINT)")
+	probe := []byte("CREATE TABLE migrate_plus_probe(id " + integrationInteger(mode) + ")")
 	t.Run("upstream conformance", func(t *testing.T) {
 		databasetesting.Test(t, openTestDriver(t, raw), probe)
 	})
@@ -53,7 +60,7 @@ func integrationLock(t *testing.T, raw string) {
 	if err := first.Lock(); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, first, "CREATE TABLE migrate_plus_lock_probe(id BIGINT)")
+	mustExec(t, first, "CREATE TABLE migrate_plus_lock_probe(id "+integrationInteger(first.mode)+")")
 	assertLocked(t, second)
 	if err := first.Unlock(); err != nil {
 		t.Fatal(err)
@@ -80,7 +87,7 @@ func integrationLock(t *testing.T, raw string) {
 
 func integrationDurability(t *testing.T, raw string) {
 	first, observer := openTestDriver(t, raw), openTestDriver(t, raw)
-	mustExec(t, first, "CREATE TABLE migrate_plus_durable(id BIGINT)")
+	mustExec(t, first, "CREATE TABLE migrate_plus_durable(id "+integrationInteger(first.mode)+")")
 	for _, step := range []struct {
 		version int
 		dirty   bool
@@ -99,11 +106,12 @@ func integrationDurability(t *testing.T, raw string) {
 
 func integrationDirtyRecovery(t *testing.T, raw string) {
 	d := openTestDriver(t, raw)
+	idType := integrationInteger(d.mode)
 	source, err := iofs.New(fstest.MapFS{
-		"1_init.up.sql":   &fstest.MapFile{Data: []byte("CREATE TABLE migrate_plus_items(id BIGINT PRIMARY KEY)")},
+		"1_init.up.sql":   &fstest.MapFile{Data: []byte("CREATE TABLE migrate_plus_items(id " + idType + " PRIMARY KEY)")},
 		"1_init.down.sql": &fstest.MapFile{Data: []byte("DROP TABLE migrate_plus_items")},
 		"2_fail.up.sql":   &fstest.MapFile{Data: []byte("SELECT * FROM migrate_plus_missing")},
-		"2_fail.down.sql": &fstest.MapFile{Data: []byte("CREATE TABLE migrate_plus_ignored(id BIGINT)")},
+		"2_fail.down.sql": &fstest.MapFile{Data: []byte("CREATE TABLE migrate_plus_ignored(id " + idType + ")")},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -180,8 +188,9 @@ func integrationReopen(t *testing.T, raw string) {
 
 func integrationDrop(t *testing.T, raw string) {
 	d := openTestDriver(t, raw)
-	mustExec(t, d, `CREATE TABLE migrate_plus_parent(id BIGINT PRIMARY KEY);
-CREATE TABLE migrate_plus_child(id BIGINT PRIMARY KEY, parent_id BIGINT,
+	idType := integrationInteger(d.mode)
+	mustExec(t, d, `CREATE TABLE migrate_plus_parent(id `+idType+` PRIMARY KEY);
+CREATE TABLE migrate_plus_child(id `+idType+` PRIMARY KEY, parent_id `+idType+`,
 CONSTRAINT migrate_plus_fk FOREIGN KEY(parent_id) REFERENCES migrate_plus_parent(id));
 CREATE VIEW migrate_plus_view AS SELECT id FROM migrate_plus_parent`)
 	if err := d.Drop(); err != nil {

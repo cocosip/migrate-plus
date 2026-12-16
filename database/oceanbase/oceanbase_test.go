@@ -205,6 +205,9 @@ func TestInitializationChecksLockBeforeCreatingHistory(t *testing.T) {
 				query = `SELECT COUNT.*TEMPORARY = 'N'`
 			}
 			mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{countColumn}).AddRow(0))
+			if mode == ob.CompatibilityModeMySQL {
+				mock.ExpectQuery(`SHOW CREATE TABLE`).WillReturnError(&ob.Error{Code: 1146, SQLState: "42S02", Message: "table does not exist"})
+			}
 			mock.ExpectExec(`CREATE TABLE`).WillReturnResult(sqlmock.NewResult(0, 0))
 			expectUnlock(mock, mode, successCode(mode))
 			d, err := WithInstance(db, nil)

@@ -79,13 +79,14 @@ func (s *suite) crossSchemaRun(peer Target) (result error) {
 	if err := s.exec("CREATE TABLE mp_external(id INTEGER PRIMARY KEY); INSERT INTO mp_external VALUES(7);"); err != nil {
 		return err
 	}
-	if err := peerSuite.exec("CREATE TABLE mp_sentinel(id INTEGER PRIMARY KEY); INSERT INTO mp_sentinel VALUES(9); CREATE VIEW mp_external_view AS SELECT id FROM " + s.c.qualified("mp_external")); err != nil {
+	if err := s.grantCrossSchemaAccess(peer); err != nil {
 		return err
 	}
-	if err := s.d.Drop(); err == nil {
-		return fmt.Errorf("drop accepted external dependent")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "dependenc") {
-		return fmt.Errorf("wrong external-dependency error: %w", err)
+	if err := s.createPeerSentinelAndView(peerSuite); err != nil {
+		return err
+	}
+	if err := s.expectExternalDependencyDrop("drop accepted external dependent"); err != nil {
+		return err
 	}
 	if err := s.want("SELECT id FROM mp_external", "7"); err != nil {
 		return err
@@ -102,10 +103,8 @@ func (s *suite) crossSchemaRun(peer Target) (result error) {
 	if err := peerSuite.exec("CREATE TABLE mp_external_child(id INTEGER, CONSTRAINT mp_external_fk FOREIGN KEY(id) REFERENCES " + s.c.qualified("mp_external") + "(id)); INSERT INTO mp_external_child VALUES(7);"); err != nil {
 		return err
 	}
-	if err := s.d.Drop(); err == nil {
-		return fmt.Errorf("drop accepted external foreign key")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "dependenc") {
-		return fmt.Errorf("wrong foreign-key dependency error: %w", err)
+	if err := s.expectExternalDependencyDrop("drop accepted external foreign key"); err != nil {
+		return err
 	}
 	if err := s.want("SELECT id FROM mp_external", "7"); err != nil {
 		return err
@@ -126,6 +125,40 @@ func (s *suite) crossSchemaRun(peer Target) (result error) {
 		return err
 	}
 	return peerSuite.want("SELECT id FROM mp_sentinel", "9")
+}
+
+func (s *suite) grantCrossSchemaAccess(peer Target) error {
+	oracleCompatible := s.target.Driver == driverOracle ||
+		(s.target.Driver == driverOceanBase && s.target.Mode == driverOracle)
+	if !oracleCompatible {
+		return nil
+	}
+	// The owning schema grants object privileges for this disposable fixture
+	// table so the peer can create an incoming view and foreign key.
+	return s.exec("GRANT SELECT, REFERENCES ON mp_external TO \"" + peer.Schema + "\"")
+}
+
+func (s *suite) createPeerSentinelAndView(peerSuite *suite) error {
+	script := "CREATE TABLE mp_sentinel(id INTEGER PRIMARY KEY); INSERT INTO mp_sentinel VALUES(9); CREATE VIEW mp_external_view AS SELECT id FROM " + s.c.qualified("mp_external")
+	if s.target.Driver == driverKingbase && s.target.Mode == modeSQLServer {
+		// KingbaseES SQL Server mode requires CREATE VIEW to be the only statement in its batch.
+		if err := peerSuite.exec("CREATE TABLE mp_sentinel(id INTEGER PRIMARY KEY); INSERT INTO mp_sentinel VALUES(9);"); err != nil {
+			return err
+		}
+		return peerSuite.exec("CREATE VIEW mp_external_view AS SELECT id FROM " + s.c.qualified("mp_external"))
+	}
+	return peerSuite.exec(script)
+}
+
+func (s *suite) expectExternalDependencyDrop(message string) error {
+	err := s.d.Drop()
+	if err == nil {
+		return fmt.Errorf("%s", message)
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "dependenc") {
+		return fmt.Errorf("wrong external-dependency error: %w", err)
+	}
+	return nil
 }
 
 func containsObject(ctx context.Context, c *connection, name string) (bool, error) {

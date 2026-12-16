@@ -180,6 +180,11 @@ func integrationCrossSchema(t *testing.T, raw string) {
 		t.Skip("set MIGRATE_PLUS_OPENGAUSS_TEST_OTHER_URL to another disposable schema in the same database")
 	}
 	first, other := openTestDriver(t, raw), openTestDriver(t, otherURL)
+	t.Cleanup(func() {
+		if err := other.Drop(); err != nil {
+			t.Errorf("cleanup peer schema: %v", err)
+		}
+	})
 	if first.databaseName != other.databaseName || first.schemaID == other.schemaID {
 		t.Fatal("cross-schema test requires distinct schemas in the same database")
 	}

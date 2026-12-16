@@ -65,6 +65,9 @@ func (s *suite) wideningSQL() (initial, alter, integerRead, numericRead string) 
 		integer, text = "NUMBER(5)", "VARCHAR2(20 CHAR)"
 		alter = "ALTER TABLE mp_type MODIFY (v NUMBER(19), label VARCHAR2(200 CHAR), amount DECIMAL(20,4));"
 		integerRead, numericRead = "TO_CHAR(v)", "TO_CHAR(amount,'FM9999999999999990D0000','NLS_NUMERIC_CHARACTERS=''.,''')"
+		if s.target.Driver == driverOceanBase {
+			numericRead = "TO_CHAR(amount,'FM9999999999999990D0000')"
+		}
 	case driverDM:
 		alter = "ALTER TABLE mp_type MODIFY v BIGINT; ALTER TABLE mp_type MODIFY label VARCHAR(200); ALTER TABLE mp_type MODIFY amount DECIMAL(20,4);"
 	case modeMySQL:

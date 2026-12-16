@@ -64,17 +64,37 @@ identity and object catalogs. Oracle uses V$VERSION, SYS_CONTEXT and SESSION_ROL
 DM also uses V$DATABASE, V$INSTANCE and COMPATIBLE_MODE metadata; Gauss uses its
 native pg_catalog and information_schema; KingbaseES uses `pg_catalog`,
 `current_setting()` and advisory-lock functions; OceanBase uses native server metadata,
-tenant/cluster catalogs and SHOW GRANTS. Catalog access failures fail preflight;
-they never justify destructive fallback. Consult each database driver's README
-for SQL restrictions, metadata privileges and DBMS_LOCK requirements. Object
-tests may additionally need CREATE TYPE/PROCEDURE/TRIGGER/SYNONYM/MATERIALIZED VIEW
-and native package execution privileges on the disposable account.
+tenant/cluster catalogs, Oracle `USER_ROLE_PRIVS` (that tenant has no
+`SESSION_ROLES` view) or MySQL `SHOW GRANTS`. Catalog access failures fail
+preflight; they never justify destructive fallback. Consult each database
+driver's README for SQL restrictions, metadata privileges and DBMS_LOCK
+requirements. Object tests may additionally need
+CREATE TYPE/PROCEDURE/TRIGGER/SYNONYM/MATERIALIZED VIEW and native package
+execution privileges on the disposable account.
 
 For DM8, reading active INI parameters also requires `SELECT ANY DICTIONARY`.
 The native/Oracle test accounts additionally use `CREATE PACKAGE` for package
 fixtures, alongside CREATE SESSION/TABLE/VIEW/PROCEDURE/SEQUENCE/TRIGGER/SYNONYM/
 MATERIALIZED VIEW. These privileges can be granted directly without enabling DBA.
-Missing privileges remain failures; the runner does not grant them itself.
+Missing privileges remain failures; the runner does not grant system privileges
+itself.
+
+For OceanBase, MySQL-mode accounts need `SELECT` on
+`oceanbase.DBA_OB_TENANTS` and `oceanbase.GV$OB_PARAMETERS` and database-scoped
+object privileges. Oracle-mode accounts need `CONNECT`, `RESOURCE`, `CREATE
+VIEW`, `CREATE PROCEDURE`, `CREATE SEQUENCE`, `CREATE TRIGGER`, `CREATE SYNONYM`,
+`CREATE TYPE`, `EXECUTE` on `DBMS_LOCK`, `SELECT` on `DBA_OB_TENANTS` and
+`GV$OB_PARAMETERS`, and `SELECT ANY TABLE` so peer-schema objects are visible in
+`ALL_DEPENDENCIES`. OceanBase Oracle 4.4 has no `REFERENCES ANY TABLE` system
+privilege; for the cross-schema foreign-key case the fixture's owning schema
+executes `GRANT SELECT, REFERENCES ON mp_external TO <peer>` using its own
+object-owner rights, not an administrator login. The same owner grant is used
+by the Oracle profile. For Oracle Database 19c tests, the migration accounts
+also need `EXECUTE_CATALOG_ROLE` (or direct `EXECUTE` on `SYS.DBMS_LOCK`) and
+`SELECT ANY TABLE` (with `SELECT_CATALOG_ROLE`/`SELECT ANY DICTIONARY` as
+needed) so peer dependencies are visible to Drop preflight. OceanBase
+Oracle-mode inventory ignores the `DATABASE` self row and `generated='Y'`
+identity sequences.
 
 ## Coverage and results
 

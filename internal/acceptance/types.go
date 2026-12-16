@@ -18,7 +18,7 @@ const (
 func nativeTypes(p profile) []typeCase {
 	var cases []typeCase
 	add := func(id, name, ddl, insert, update, expression, expected, updated string) {
-		cases = append(cases, typeCase{ID: id, Name: name, DDL: ddl, Insert: insert, Update: update, Query: "SELECT " + expression + " FROM mp_type WHERE id=1", Expected: expected, Updated: updated})
+		cases = append(cases, typeCase{ID: id, Name: name, DDL: ddl, Insert: insert, Update: update, Query: "SELECT " + expression + " AS value FROM mp_type WHERE id=1", Expected: expected, Updated: updated})
 	}
 	conditional := func(id, name, reason string) { cases = append(cases, typeCase{ID: id, Name: name, Reason: reason}) }
 	kingbaseOracle := p.Driver == driverKingbase && p.Mode == driverOracle
@@ -41,6 +41,9 @@ func nativeTypes(p profile) []typeCase {
 	if p.Family == driverOracle && !kingbaseOracle {
 		decimal = "NUMBER(38,4)"
 		decimalRead = "TO_CHAR(v,'FM" + strings.Repeat("9", 33) + "0D0000','NLS_NUMERIC_CHARACTERS = ''.,''')"
+		if p.Driver == driverOceanBase {
+			decimalRead = "TO_CHAR(v,'FM" + strings.Repeat("9", 33) + "0D0000')"
+		}
 	}
 	if p.Family == driverDM {
 		decimalRead = "TO_CHAR(v,'FM" + strings.Repeat("9", 33) + "0.0000')"
@@ -437,7 +440,11 @@ func oracleTypes(cases *[]typeCase, add addType, conditional conditionalType, p 
 		add("binary.raw-null", "RAW(4)", "RAW(4)", sqlNull, "HEXTORAW('00')", "COALESCE(RAWTOHEX(v),'<NULL>')", nullValue, "00")
 		add("binary.blob", nativeTypeBlob, nativeTypeBlob, "TO_BLOB(HEXTORAW('00FF0100'))", "TO_BLOB(HEXTORAW('FF0001FF'))", "RAWTOHEX(DBMS_LOB.SUBSTR(v,4,1))", "00FF0100", "FF0001FF")
 		add("lob.clob", typeClob, typeClob, "TO_CLOB('中文 LOB')", "TO_CLOB('更新 LOB')", "DBMS_LOB.SUBSTR(v,100,1)", "中文 LOB", "更新 LOB")
-		add("lob.nclob", "NCLOB", "NCLOB", "TO_NCLOB(N'中文 LOB')", "TO_NCLOB(N'更新 LOB')", "DBMS_LOB.SUBSTR(v,100,1)", "中文 LOB", "更新 LOB")
+		if p.Driver == driverOceanBase {
+			conditional("lob.nclob", "NCLOB", "OceanBase Oracle compatibility reports OBE-00902 invalid datatype for NCLOB; CLOB coverage is separate")
+		} else {
+			add("lob.nclob", "NCLOB", "NCLOB", "TO_NCLOB(N'中文 LOB')", "TO_NCLOB(N'更新 LOB')", "DBMS_LOB.SUBSTR(v,100,1)", "中文 LOB", "更新 LOB")
+		}
 	}
 	add("temporal.date", typeDate, typeDate, "TO_DATE('2000-02-29 23:59:59','YYYY-MM-DD HH24:MI:SS')", "TO_DATE('1969-12-31 00:00:01','YYYY-MM-DD HH24:MI:SS')", "TO_CHAR(v,'YYYY-MM-DD HH24:MI:SS')", "2000-02-29 23:59:59", "1969-12-31 00:00:01")
 	for _, precision := range []string{"0", "3", "6", "9"} {

@@ -23,8 +23,12 @@ be at least 10.2. Oracle 10.1 and older are rejected.
 
 Shared SQL stays shared. New version branches belong at actual capability
 differences, not in separate driver implementations for every Oracle release.
-Target compatibility does not imply testing on every version. **No Oracle server
-version has been verified by this repository yet.**
+Target compatibility does not imply testing on every version. The driver has
+been exercised against Oracle Database 19c Enterprise Edition Release
+19.0.0.0.0 on 2026-12-16 with disposable non-administrator schemas: the
+standalone acceptance runner passed 235 cases per schema (12 skipped, zero
+fail/blocked), and the opt-in integration suite also passed. Other versions
+remain unverified.
 
 ## Database account
 
@@ -41,6 +45,14 @@ GRANT EXECUTE ON SYS.DBMS_LOCK TO migration_user;
 Grant it explicitly if your installation restricts it. Do not run migrations as
 SYS or SYSTEM. Objects and migration state belong to the schema selected when
 the driver opens. Version queries always qualify that original schema.
+
+Some installations restrict direct grants on `SYS.DBMS_LOCK`; in that case the
+built-in `EXECUTE_CATALOG_ROLE` includes its `EXECUTE` privilege. For the
+cross-schema Drop preflight test, the dropping schema must be able to see the
+peer view/foreign key in `ALL_DEPENDENCIES`/`ALL_CONSTRAINTS` (the disposable
+acceptance accounts use `SELECT ANY TABLE` for that visibility). The owning
+fixture schema grants `SELECT, REFERENCES` on its disposable table to the peer
+for the incoming view and foreign key.
 
 ## URL and CLI
 
@@ -202,3 +214,9 @@ Run this separately on the Oracle versions and `COMPATIBLE` settings you need
 to certify. Record actual server versions and results before claiming them as
 verified; unit tests simulate capability selection across 10.2, 11g, 12c, 18c,
 19c, 21c, and 23ai.
+
+On 2026-12-16 `TestIntegration` passed against Oracle Database 19c Enterprise
+Edition Release 19.0.0.0.0 using two disposable schemas (2.08s), covering
+upstream conformance, dependent types and cyclic local foreign keys, cross-schema
+foreign-key refusal, ordinary/prebuilt materialized views, lock survival across
+DDL and close, and dirty/Force/Down recovery.
