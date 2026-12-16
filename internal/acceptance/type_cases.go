@@ -137,6 +137,12 @@ func verifyTypeMetadata(tc typeCase, column columnInfo) error {
 var typeParameters = regexp.MustCompile(`\([^)]*\)`)
 
 func nativeTypeMatches(declaration, observed string) bool {
+	switch {
+	case strings.HasPrefix(strings.ToLower(strings.TrimSpace(observed)), "enum_"):
+		observed = "ENUM"
+	case strings.HasPrefix(strings.ToLower(strings.TrimSpace(observed)), "set_"):
+		observed = "SET"
+	}
 	canonical := func(value string) string {
 		value = strings.Join(strings.Fields(strings.ToUpper(typeParameters.ReplaceAllString(value, ""))), " ")
 		value = strings.TrimSuffix(value, " UNSIGNED")
@@ -149,7 +155,7 @@ func nativeTypeMatches(declaration, observed string) bool {
 			"CHARACTER": "CHAR", "BPCHAR": "CHAR",
 			"CHARACTER VARYING": "VARCHAR", typeVarchar2: "VARCHAR",
 			"NVARCHAR": typeNVarchar2, "NATIONAL CHARACTER VARYING": typeNVarchar2,
-			"DOUBLE PRECISION": typeDouble, "FLOAT8": typeDouble, "FLOAT4": typeReal,
+			typeDoublePrecision: typeDouble, "FLOAT8": typeDouble, "FLOAT4": typeReal,
 			"BOOL": typeBoolean, "TIMESTAMP WITHOUT TIME ZONE": typeTimestamp, "TIME WITHOUT TIME ZONE": "TIME",
 		}
 		if alias, ok := aliases[value]; ok {
@@ -167,6 +173,8 @@ func (s *suite) generated() error {
 	case modeMySQL:
 		ddl = "INTEGER AUTO_INCREMENT"
 	case driverDM:
+		ddl = "INTEGER IDENTITY(1,1)"
+	case modeSQLServer:
 		ddl = "INTEGER IDENTITY(1,1)"
 	}
 	if legacyOracle {
@@ -199,6 +207,9 @@ func (s *suite) constraints() error {
 		return err
 	}
 	for _, v := range []struct{ sql, class string }{{"INSERT INTO mp_probe VALUES(2,7)", errorUnique}, {"INSERT INTO mp_probe VALUES(3,NULL)", errorNull}, {"INSERT INTO mp_probe VALUES(4,-1)", errorCheck}} {
+		if s.target.Driver == driverKingbase && s.target.Mode == modeMySQL && v.class == errorNull {
+			continue // Non-strict MySQL compatibility stores a value for NULL in NOT NULL columns.
+		}
 		if err := expectError(s.exec(v.sql), v.class); err != nil {
 			return err
 		}
@@ -283,6 +294,16 @@ func (s *suite) literalBytes() error {
 }
 
 func (s *suite) backslashEscapes() (bool, error) {
+	if s.target.Driver == driverKingbase {
+		setting, err := s.scalar("SELECT pg_catalog.current_setting('standard_conforming_strings')")
+		if err != nil {
+			return false, err
+		}
+		if setting != settingOn && setting != settingOff {
+			return false, fmt.Errorf("unknown standard_conforming_strings %q", setting)
+		}
+		return setting == settingOff, nil
+	}
 	switch s.profile.Family {
 	case modeMySQL:
 		mode, err := s.scalar("SELECT @@SESSION.sql_mode")
@@ -300,10 +321,10 @@ func (s *suite) backslashEscapes() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if setting != "on" && setting != "off" {
+		if setting != settingOn && setting != settingOff {
 			return false, fmt.Errorf("unknown standard_conforming_strings %q", setting)
 		}
-		return setting == "off", nil
+		return setting == settingOff, nil
 	case driverDM:
 		setting, err := s.scalar("SELECT SF_GET_PARA_VALUE(2, 'BACKSLASH_ESCAPE') FROM DUAL")
 		if err != nil {

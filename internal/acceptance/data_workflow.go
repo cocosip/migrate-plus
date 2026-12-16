@@ -15,6 +15,9 @@ func (s *suite) dataWorkflows() {
 }
 
 func (s *suite) constraintMigration(class string) error {
+	if class == errorNull && s.target.Driver == driverKingbase && s.target.Mode == modeMySQL {
+		return notApplicableError{"KingbaseES MySQL compatibility applies non-strict NULL handling to NOT NULL columns instead of raising a null error"}
+	}
 	declarations := map[string]string{
 		errorUnique:     "v INTEGER UNIQUE",
 		errorNull:       "v INTEGER NOT NULL",
@@ -50,6 +53,11 @@ func (s *suite) constraintMigration(class string) error {
 }
 
 func (s *suite) wideningSQL() (initial, alter, integerRead, numericRead string) {
+	if s.target.Driver == driverKingbase {
+		initial = "(id INTEGER PRIMARY KEY,v SMALLINT, label VARCHAR(20), amount DECIMAL(10,2))"
+		alter = "ALTER TABLE mp_type ALTER COLUMN v TYPE BIGINT; ALTER TABLE mp_type ALTER COLUMN label TYPE VARCHAR(200); ALTER TABLE mp_type ALTER COLUMN amount TYPE DECIMAL(20,4);"
+		return initial, alter, "CAST(v AS VARCHAR(100))", "CAST(amount AS VARCHAR(100))"
+	}
 	integer, text := typeSmallInt, "VARCHAR(20)"
 	integerRead, numericRead = "CAST(v AS VARCHAR(100))", "CAST(amount AS VARCHAR(100))"
 	switch s.profile.Family {
@@ -61,7 +69,7 @@ func (s *suite) wideningSQL() (initial, alter, integerRead, numericRead string) 
 		alter = "ALTER TABLE mp_type MODIFY v BIGINT; ALTER TABLE mp_type MODIFY label VARCHAR(200); ALTER TABLE mp_type MODIFY amount DECIMAL(20,4);"
 	case modeMySQL:
 		alter = "ALTER TABLE mp_type MODIFY COLUMN v BIGINT, MODIFY COLUMN label VARCHAR(200), MODIFY COLUMN amount DECIMAL(20,4);"
-		integerRead, numericRead = "CAST(v AS CHAR)", "CAST(amount AS CHAR)"
+		integerRead, numericRead = mysqlCastChar, "CAST(amount AS CHAR)"
 	default:
 		alter = "ALTER TABLE mp_type ALTER COLUMN v TYPE BIGINT; ALTER TABLE mp_type ALTER COLUMN label TYPE VARCHAR(200); ALTER TABLE mp_type ALTER COLUMN amount TYPE DECIMAL(20,4);"
 	}

@@ -88,6 +88,9 @@ func (s *suite) versionRoundtrip() (result error) {
 }
 
 func (s *suite) historyTypes() []string {
+	if s.profile.Driver == driverKingbase {
+		return []string{typeSmallInt, typeInteger, typeBigInt}
+	}
 	switch s.profile.Family {
 	case driverOracle:
 		return []string{"NUMBER(1)", typeNumber19}
@@ -131,7 +134,7 @@ func (s *suite) historyLegacy(ddl string) error {
 
 func (s *suite) historyCorrupt() error {
 	dirtyType := typeInteger
-	if s.profile.Family == driverOracle {
+	if s.profile.Family == driverOracle && s.target.Driver != driverKingbase {
 		dirtyType = typeNumber19
 	}
 	if err := s.createLegacyHistory(dirtyType); err != nil {
@@ -165,7 +168,7 @@ func (s *suite) historyCorrupt() error {
 
 func (s *suite) createLegacyHistory(dirtyType string) error {
 	versionType := typeBigInt
-	if s.profile.Family == driverOracle {
+	if s.profile.Family == driverOracle && s.target.Driver != driverKingbase {
 		versionType = typeNumber19
 	}
 	return s.nativeExec("CREATE TABLE " + s.c.qualified("mp_history") + "(version " + versionType + " NOT NULL PRIMARY KEY, dirty " + dirtyType + " NOT NULL)")
@@ -197,6 +200,9 @@ func (s *suite) historyShape() error {
 	case modePG:
 		expected = s.target.Driver + ": state requires a BIGINT primary version and non-null integer dirty column"
 	}
+	if s.target.Driver == driverKingbase {
+		expected = "kingbase: state requires a BIGINT primary version and non-null integer dirty column"
+	}
 	if err := expectDiagnostic(err, expected); err != nil {
 		return err
 	}
@@ -209,6 +215,19 @@ func (s *suite) historyShape() error {
 
 func (s *suite) historyTemporary() error {
 	name := s.c.qualified("mp_history")
+	if s.target.Driver == driverKingbase {
+		if err := s.nativeExec("CREATE UNLOGGED TABLE " + name + "(version BIGINT NOT NULL,dirty INTEGER NOT NULL)"); err != nil {
+			return err
+		}
+		d, err := s.c.driver("mp_history", s.target.statementTimeout())
+		if err == nil {
+			return errors.Join(fmt.Errorf("accepted unlogged migration history"), d.Close())
+		}
+		if err := expectDiagnostic(err, "kingbase: migration state must be a permanent ordinary table"); err != nil {
+			return err
+		}
+		return s.nativeExec(s.dropTable(name))
+	}
 	ddl := "CREATE GLOBAL TEMPORARY TABLE " + name + "(version DECIMAL(19,0) NOT NULL,dirty INTEGER NOT NULL) ON COMMIT PRESERVE ROWS"
 	switch s.profile.Family {
 	case modeMySQL:
@@ -372,7 +391,12 @@ func (s *suite) initializationTimeout() (result error) {
 }
 
 func (s *suite) statementTimeout() error {
-	d, err := s.c.driver("mp_history", 100*time.Millisecond)
+	driverTimeout := 100 * time.Millisecond
+	if s.target.Driver == driverKingbase {
+		// Initialization performs several catalog round trips before the timed statement.
+		driverTimeout = time.Second
+	}
+	d, err := s.c.driver("mp_history", driverTimeout)
 	if err != nil {
 		return err
 	}
@@ -381,11 +405,13 @@ func (s *suite) statementTimeout() error {
 		return err
 	}
 	script := "SELECT pg_catalog.pg_sleep(2)"
-	switch s.profile.Family {
-	case driverOracle, driverDM:
-		script = "BEGIN DBMS_LOCK.SLEEP(2); END;\n/"
-	case modeMySQL:
-		script = "SELECT SLEEP(2)"
+	if s.target.Driver != driverKingbase {
+		switch s.profile.Family {
+		case driverOracle, driverDM:
+			script = "BEGIN DBMS_LOCK.SLEEP(2); END;\n/"
+		case modeMySQL:
+			script = "SELECT SLEEP(2)"
+		}
 	}
 	start := time.Now()
 	err = d.Run(strings.NewReader(script))
@@ -462,11 +488,16 @@ func (s *suite) scriptRejections() error {
 		commentError = "oceanbase: unclosed or nested SQL comment"
 		commandError = "oceanbase: session, transaction and client commands are not supported in migration scripts"
 	}
+	if s.target.Driver == driverKingbase {
+		quoteError = "kingbase: unterminated SQL quote"
+		commentError = "kingbase: unterminated SQL comment"
+		commandError = "kingbase: COPY, client commands and unquoted procedural blocks are unsupported"
+	}
 	scripts := []struct{ sql, diagnostic string }{
 		{"CREATE TABLE mp_probe(id INTEGER); SELECT 'unterminated", quoteError},
 		{"/* unterminated", commentError},
 	}
-	if s.profile.Family != driverOracle {
+	if s.profile.Family != driverOracle || s.target.Driver == driverKingbase {
 		scripts = append(scripts, struct{ sql, diagnostic string }{"CREATE TABLE mp_probe(id INTEGER); DELIMITER //", commandError}, struct{ sql, diagnostic string }{"CREATE TABLE mp_probe(id INTEGER); COPY mp_probe FROM STDIN;", commandError})
 	}
 	for _, script := range scripts {
@@ -493,11 +524,25 @@ func (s *suite) procedure() error {
 		return err
 	}
 	script := "CREATE FUNCTION mp_fn(integer) RETURNS integer AS $$ SELECT $1+1 $$ LANGUAGE SQL; INSERT INTO mp_probe VALUES(mp_fn(6));"
-	switch s.profile.Family {
-	case driverOracle, driverDM:
-		script = "CREATE OR REPLACE PROCEDURE mp_proc AS BEGIN INSERT INTO mp_probe VALUES(7); END;\n/\nBEGIN mp_proc; END;\n/"
-	case modeMySQL:
-		script = "CREATE PROCEDURE mp_proc() BEGIN DECLARE v INT; SET v=7; INSERT INTO mp_probe VALUES(v); END; CALL mp_proc();"
+	if s.target.Driver == driverKingbase && s.target.Mode == modeSQLServer {
+		if err := s.exec("CREATE FUNCTION mp_fn() RETURNS integer AS $$ SELECT 7 $$ LANGUAGE SQL"); err != nil {
+			return err
+		}
+		if err := s.exec("INSERT INTO mp_probe VALUES(mp_fn());"); err != nil {
+			return err
+		}
+		return s.want("SELECT COUNT(*) FROM mp_probe WHERE id=7", "1")
+	}
+	if s.target.Driver == driverKingbase {
+		script = "CREATE FUNCTION mp_fn() RETURNS integer AS $$ SELECT 7 $$ LANGUAGE SQL; INSERT INTO mp_probe VALUES(mp_fn());"
+	}
+	if s.target.Driver != driverKingbase {
+		switch s.profile.Family {
+		case driverOracle, driverDM:
+			script = "CREATE OR REPLACE PROCEDURE mp_proc AS BEGIN INSERT INTO mp_probe VALUES(7); END;\n/\nBEGIN mp_proc; END;\n/"
+		case modeMySQL:
+			script = "CREATE PROCEDURE mp_proc() BEGIN DECLARE v INT; SET v=7; INSERT INTO mp_probe VALUES(v); END; CALL mp_proc();"
+		}
 	}
 	if err := s.exec(script); err != nil {
 		return err
@@ -508,6 +553,22 @@ func (s *suite) procedure() error {
 func (s *suite) transactions() error {
 	if err := s.exec("CREATE TABLE mp_probe(id INTEGER)"); err != nil {
 		return err
+	}
+	if s.target.Driver == driverKingbase {
+		begin, commit := "BEGIN;", "COMMIT;"
+		if s.target.Mode == modeSQLServer {
+			begin, commit = "BEGIN TRANSACTION;", "COMMIT TRANSACTION;"
+		}
+		if err := s.exec(begin + " INSERT INTO mp_probe VALUES(1); " + commit + " " + begin + " INSERT INTO mp_probe VALUES(2); ROLLBACK;"); err != nil {
+			return err
+		}
+		if err := s.want("SELECT COUNT(*) FROM mp_probe", "1"); err != nil {
+			return err
+		}
+		if err := s.exec(begin + " INSERT INTO mp_probe VALUES(3);"); err == nil || !strings.Contains(err.Error(), "open transaction") {
+			return fmt.Errorf("unfinished transaction=%v", err)
+		}
+		return s.want("SELECT COUNT(*) FROM mp_probe", "1")
 	}
 	if s.profile.Family == modeMySQL || s.target.Driver == driverOceanBase {
 		return expectDiagnostic(s.exec("COMMIT"), "oceanbase: session, transaction and client commands are not supported in migration scripts")

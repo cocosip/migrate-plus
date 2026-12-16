@@ -2,7 +2,7 @@
 
 `cmd/migrate-test` is the repository's standalone regression executable. It calls
 the production drivers and upstream migrate engine; it does not invoke `go test`.
-It embeds separate SQL fixtures for all 11 database/mode combinations and reads
+It embeds separate SQL fixtures for all 15 database/mode combinations and reads
 values and native column metadata through an independent observer connection.
 
 ## Configure and run
@@ -40,12 +40,20 @@ cases. The runner never grants privileges or assumes an administrator login.
 | gaussdb | a, pg | `gaussdb://user:password@host:5432/database?search_path=mp_test` |
 | opengauss | a, pg | `opengauss://user:password@host:5432/database?search_path=mp_test` |
 | oceanbase | mysql, oracle | `oceanbase://user:password@host:2881/database` |
+| kingbase | oracle, mysql, pg, sqlserver | `kingbase://user:password@host:54321/database?search_path=mp_test&sslmode=require` |
 
 Use native URL options documented in the respective driver guides. The adapter
 rejects migration-only `x-` options, credential overrides and privileged sessions;
 it adds its own history table and deadlines. DM server modes 0/2/4/7 are checked
 against native/oracle/mysql/pg; they are not client `compatibleMode` numbers.
 Gauss A mode also uses that product's own fixtures, rather than Oracle SQL.
+KingbaseES uses its PG-derived catalog and mode-specific fixtures: T-SQL batches
+in SQL Server mode and separate files where `CREATE VIEW`/`CREATE FUNCTION` must
+be the only statement, and PG-style function fixtures in all modes. Compatibility
+gaps such as MySQL-mode non-strict `NOT NULL` handling (`not_applicable`), missing
+unsigned widths/BLOB-family binary literals, SQL Server-mode arrays/INTERVAL and
+Oracle-mode RAW/BLOB/object capabilities are explicit report entries, not silent
+passes. See the [KingbaseES driver guide](../database/kingbase/README.md).
 The observed schema and mode must match configuration; no automatic mode fallback
 is performed. Oracle recyclebin tables count as existing objects; owned Oracle
 fixture drops use PURGE instead of purging unrelated recycled objects.
@@ -54,7 +62,8 @@ The account needs ordinary object creation/deletion privileges for its profile,
 the production driver's lock/catalog privileges, and read access to the native
 identity and object catalogs. Oracle uses V$VERSION, SYS_CONTEXT and SESSION_ROLES;
 DM also uses V$DATABASE, V$INSTANCE and COMPATIBLE_MODE metadata; Gauss uses its
-native pg_catalog and information_schema; OceanBase uses native server metadata,
+native pg_catalog and information_schema; KingbaseES uses `pg_catalog`,
+`current_setting()` and advisory-lock functions; OceanBase uses native server metadata,
 tenant/cluster catalogs and SHOW GRANTS. Catalog access failures fail preflight;
 they never justify destructive fallback. Consult each database driver's README
 for SQL restrictions, metadata privileges and DBMS_LOCK requirements. Object

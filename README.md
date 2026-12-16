@@ -43,13 +43,22 @@ topologies remain unverified. See the
 SQL restrictions and tests.
 
 Go 1.26 or newer is required; CI uses Go 1.27.x with `CGO_ENABLED=0`.
-The CLI includes Oracle, DM, GaussDB, openGauss, OceanBase and the upstream file source.
+The CLI includes Oracle, DM, GaussDB, openGauss, OceanBase, KingbaseES and the upstream file source.
 
 OceanBase MySQL and Oracle tenants are supported by one driver using the native
 pure-Go client `github.com/cocosip/go-oceanbase v0.4.1`, with mode auto-detection.
 No OceanBase server build has been verified yet. See the
 [OceanBase driver guide](database/oceanbase/README.md) for connection strings,
 lock requirements, SQL restrictions and opt-in tests.
+
+KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes are supported by
+one driver using the pure-Go client `github.com/cocosip/go-kingbase v0.2.0`. The
+driver detects the mode from the server's `database_mode` setting and has been
+exercised against KingbaseES V009R001C010 (V9R1C10) in all four modes over TLS
+with disposable schemas. The repository `cmd/migrate-test` runner includes four
+KingbaseES profiles for Oracle, MySQL, PG and SQL Server modes. See the
+[KingbaseES driver guide](database/kingbase/README.md) for connection strings,
+mode and SQL restrictions, and opt-in tests.
 
 ```sh
 go run ./cmd/migrate-plus -help
@@ -117,7 +126,8 @@ database/dm/           Native DM8 driver, unit tests, and opt-in integration tes
 database/gaussdb/      Native GaussDB driver, unit and opt-in integration tests
 database/opengauss/    Native openGauss driver, unit and opt-in integration tests
 database/oceanbase/    Native OceanBase driver (MySQL and Oracle tenants), unit and opt-in integration tests
-cmd/migrate-plus/      Thin executable entrypoint importing all five drivers
+database/kingbase/     Native KingbaseES driver (four compatibility modes), unit and opt-in integration tests
+cmd/migrate-plus/      Thin executable entrypoint importing all six drivers
 docs/                  Architecture and design
 .github/workflows/     CI, CodeQL, and tag-based releases
 LICENSE                Project MIT license
@@ -153,7 +163,7 @@ All CI tests and builds disable cgo. CI runs on master/main pushes and pull
 requests targeting those branches. CodeQL analyzes Go on the same branch pushes
 and pull requests, plus a weekly schedule. Dependabot checks Go modules
 and Actions weekly.
-Default tests require no database. Oracle, DM, GaussDB, openGauss and OceanBase integration tests require an explicitly
+Default tests require no database. Oracle, DM, GaussDB, openGauss, OceanBase and KingbaseES integration tests require an explicitly
 configured disposable schema and destroy its supported objects; see the
 [driver guide](database/oracle/README.md#integration-tests).
 
@@ -173,7 +183,8 @@ Design documentation: [project architecture](docs/DESIGN.md),
 [Oracle driver](docs/ORACLE_DESIGN.md), [DM driver](docs/DM_DESIGN.md),
 [GaussDB driver](docs/GAUSSDB_DESIGN.md),
 [openGauss driver](docs/OPENGAUSS_DESIGN.md), and
-[OceanBase driver](docs/OCEANBASE_DESIGN.md).
+[OceanBase driver](docs/OCEANBASE_DESIGN.md), and
+[KingbaseES driver](docs/KINGBASE_DESIGN.md).
 Connection examples and operational instructions are in each driver package's README.
 
 ## License

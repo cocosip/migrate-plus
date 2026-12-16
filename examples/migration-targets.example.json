@@ -98,6 +98,42 @@
       "dsn_env": "MIGRATE_TEST_OCEANBASE_ORACLE",
       "timeout_seconds": 1800,
       "statement_timeout_seconds": 15
+    },
+    {
+      "name": "kingbase-pg",
+      "driver": "kingbase",
+      "mode": "pg",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_KINGBASE_PG",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
+      "name": "kingbase-oracle",
+      "driver": "kingbase",
+      "mode": "oracle",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_KINGBASE_ORACLE",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
+      "name": "kingbase-mysql",
+      "driver": "kingbase",
+      "mode": "mysql",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_KINGBASE_MYSQL",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
+      "name": "kingbase-sqlserver",
+      "driver": "kingbase",
+      "mode": "sqlserver",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_KINGBASE_SQLSERVER",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
     }
   ]
 }

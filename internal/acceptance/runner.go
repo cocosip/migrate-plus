@@ -75,11 +75,19 @@ func Run(ctx context.Context, target Target, all []Target, emit func(TargetRepor
 }
 
 func statusFor(err error) Status {
-	if err != nil {
-		return Fail
+	if err == nil {
+		return Pass
 	}
-	return Pass
+	var unavailable notApplicableError
+	if errors.As(err, &unavailable) {
+		return NotApplicable
+	}
+	return Fail
 }
+
+type notApplicableError struct{ reason string }
+
+func (e notApplicableError) Error() string { return e.reason }
 
 func (s *suite) resolveRedactions() {
 	for _, t := range s.all {

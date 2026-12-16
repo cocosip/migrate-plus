@@ -49,7 +49,7 @@ func TestComposedHelpListsDrivers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("help: %v\n%s", err, output)
 	}
-	for _, name := range []string{"dm", "oracle", "gaussdb", "opengauss", "oceanbase"} {
+	for _, name := range []string{"dm", "oracle", "gaussdb", "opengauss", "oceanbase", "kingbase"} {
 		if !strings.Contains(string(output), name) {
 			t.Errorf("help missing %s: %s", name, output)
 		}
@@ -68,5 +68,11 @@ func TestOracleIsCompiledIntoCLI(t *testing.T) {
 func TestOceanBaseIsCompiledIntoCLI(t *testing.T) {
 	if !slices.Contains(database.List(), "oceanbase") {
 		t.Fatal("CLI does not include the OceanBase driver")
+	}
+}
+
+func TestKingbaseIsCompiledIntoCLI(t *testing.T) {
+	if !slices.Contains(database.List(), "kingbase") {
+		t.Fatal("CLI does not include the KingbaseES driver")
 	}
 }

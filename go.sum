@@ -15,6 +15,8 @@ github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e/go.mod h1:cEWa1L
 github.com/census-instrumentation/opencensus-proto v0.2.1/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=
 github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDkc90ppPyw=
 github.com/cncf/udpa/go v0.0.0-20191209042840-269d4d468f6f/go.mod h1:M8M6+tZqaGXZJjfX53e64911xZQV5JYwmTeXPW+k8Sc=
+github.com/cocosip/go-kingbase v0.2.0 h1:WRdpan47lzC1WOeVs2V15Zp9abReaW6id33gA1h/Vvw=
+github.com/cocosip/go-kingbase v0.2.0/go.mod h1:aMr+lGls1bBZM92x6C+f4ysyR0zE4zO03RBSPMFTxYE=
 github.com/cocosip/go-oceanbase v0.4.1 h1:dsa4GZcdk9NGx83qZHNWNX5Tj/m1Lmy06AEgsslf17U=
 github.com/cocosip/go-oceanbase v0.4.1/go.mod h1:wJAIhQ6tekcXtMQPLBZJu9h7KusNK+xcWREqDr/3TJ0=
 github.com/cocosip/go-opengauss v0.2.0 h1:v4tq5/5Y5v6Lf2qR6WbE6fdgMfF92JOkKL4hf7DPxcw=

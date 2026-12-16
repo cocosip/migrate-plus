@@ -11,8 +11,8 @@ import (
 
 func TestProfileFixturesAndTypeAssertions(t *testing.T) {
 	all := profiles()
-	if len(all) != 11 {
-		t.Fatalf("profiles = %d, want 11", len(all))
+	if len(all) != 15 {
+		t.Fatalf("profiles = %d, want 15", len(all))
 	}
 	seen := map[string]bool{}
 	for _, p := range all {

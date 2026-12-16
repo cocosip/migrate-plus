@@ -25,8 +25,9 @@ and can be supplied in the configuration. Switching targets changes connection
 and fixture selection, not program source. Modes are checked against the server.
 
 The program supports Oracle; DM native/Oracle/MySQL/PG; GaussDB A/PG; openGauss
-A/PG; and OceanBase MySQL/Oracle. Distinct fixture profiles are required for all
-11 combinations. DM server modes 0/2/4/7 are not client `compatibleMode` values.
+A/PG; OceanBase MySQL/Oracle; and KingbaseES Oracle/MySQL/PG/SQLServer. Distinct
+fixture profiles are required for all 15 combinations. DM server modes 0/2/4/7 are
+not client `compatibleMode` values.
 
 ## Traceability and result rules
 
@@ -148,6 +149,7 @@ Per-profile type-name catalog (expand aliases into concrete case IDs in code):
 | GaussDB/openGauss A/PG | SMALLINT/INTEGER/BIGINT, NUMERIC/DECIMAL, REAL/DOUBLE PRECISION, BOOLEAN, CHAR/VARCHAR/TEXT, BYTEA and supported binary aliases, DATE/TIME/TIMESTAMP and time-zone variants, INTERVAL, sequence/identity, JSON/JSONB/XML/UUID/arrays, enum/domain/composite and A-mode Oracle aliases according to version |
 | OceanBase MySQL | Signed/unsigned integer widths, DECIMAL, FLOAT/DOUBLE, BOOLEAN alias/BIT, CHAR/VARCHAR/TEXT variants, BINARY/VARBINARY/BLOB variants, DATE/TIME/DATETIME/TIMESTAMP/YEAR, JSON, ENUM/SET, auto_increment/generated columns and supported spatial types |
 | OceanBase Oracle | NUMBER, BINARY_FLOAT/DOUBLE, CHAR/VARCHAR2/NCHAR/NVARCHAR2, RAW/CLOB/NCLOB/BLOB, DATE/TIMESTAMP and supported time-zone/INTERVAL variants, sequence/identity and supported Oracle object/collection/structured types |
+| KingbaseES Oracle/MySQL/PG/SQLServer | Mode-specific PG-derived types: Oracle NUMBER/CHAR/VARCHAR2/TIMESTAMP/CLOB/NCLOB and PG `BYTEA`/`TEXT` fallbacks; MySQL signed/unsigned widths, DECIMAL, BOOLEAN/BIT, CHAR/VARCHAR/TEXT, BINARY/VARBINARY, DATE/TIME/DATETIME/YEAR, JSON, ENUM/SET; PG scalars, binary, temporal, time-zone, interval, JSON/XML/UUID/arrays/enum/domain; SQL Server-mode T-SQL casts, 0x binary literals, DATE/TIME/TIMESTAMP with time-zone variants, JSON and structured types. Known gaps (MySQL BLOB-family literals, SQL Server arrays/INTERVAL, Oracle RAW/BLOB/DBMS_LOB/object/collection/TIMESTAMP(9) precision, MySQL non-strict NOT NULL) are explicit skipped/not_applicable entries in the manifest |
 
 The native candidates are an inventory obligation, not an assertion that every
 listed product/version supports each type. Before declaring a profile complete,

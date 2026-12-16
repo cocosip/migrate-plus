@@ -6,6 +6,7 @@ require (
 	gitee.com/chunanyong/dm v1.8.23
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1
+	github.com/cocosip/go-kingbase v0.2.0
 	github.com/cocosip/go-oceanbase v0.4.1
 	github.com/cocosip/go-opengauss v0.2.0
 	github.com/golang-migrate/migrate/v4 v4.20.1

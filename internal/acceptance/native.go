@@ -14,10 +14,12 @@ import (
 
 	gauss "github.com/HuaweiCloudDeveloper/gaussdb-go"
 	"github.com/HuaweiCloudDeveloper/gaussdb-go/stdlib"
+	kb "github.com/cocosip/go-kingbase"
 	ob "github.com/cocosip/go-oceanbase"
 	opq "github.com/cocosip/go-opengauss"
 	dmDriver "github.com/cocosip/migrate-plus/database/dm"
 	gaussDriver "github.com/cocosip/migrate-plus/database/gaussdb"
+	kbDriver "github.com/cocosip/migrate-plus/database/kingbase"
 	obDriver "github.com/cocosip/migrate-plus/database/oceanbase"
 	openDriver "github.com/cocosip/migrate-plus/database/opengauss"
 	oraDriver "github.com/cocosip/migrate-plus/database/oracle"
@@ -30,8 +32,10 @@ const (
 	driverGaussDB   = "gaussdb"
 	driverOpenGauss = "opengauss"
 	driverOceanBase = "oceanbase"
+	driverKingbase  = "kingbase"
 	modeMySQL       = "mysql"
 	modePG          = "pg"
+	modeSQLServer   = "sqlserver"
 	modeA           = "a"
 	modeNative      = "native"
 	nativeTrue      = "true"
@@ -129,6 +133,20 @@ func nativePool(t Target, dsn string, timeout time.Duration) (*sql.DB, error) {
 				db = sql.OpenDB(connector)
 			}
 		}
+	case driverKingbase:
+		var cfg *kb.Config
+		cfg, err = kb.ParseConfig(raw)
+		if err == nil {
+			if cfg.WireProtocol != kb.WirePG || cfg.TargetSessionAttrs == kb.TargetSessionReadOnly {
+				return nil, fmt.Errorf("native connection must use a writable PG-wire KingbaseES target")
+			}
+			cfg.ConnectTimeout = timeout
+			var connector *kb.Connector
+			connector, err = kb.NewConnector(cfg)
+			if err == nil {
+				db = sql.OpenDB(connector)
+			}
+		}
 	default:
 		return nil, fmt.Errorf("unsupported native driver")
 	}
@@ -166,16 +184,8 @@ func nativeDSN(t Target, raw string, timeout time.Duration) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("invalid native query")
 	}
-	seen := map[string]bool{}
-	for key, values := range q {
-		lower := strings.ToLower(key)
-		if len(values) != 1 || seen[lower] || strings.HasPrefix(lower, "x-") {
-			return "", fmt.Errorf("duplicate or migration-specific native option")
-		}
-		seen[lower] = true
-		if ((lower == "dbaprivilege" || lower == "dba privilege") && values[0] != "") || lower == "initsql" || lower == "sessioninitsql" {
-			return "", fmt.Errorf("privileged or executable initialization option forbidden")
-		}
+	if err := validateNativeQueryOptions(t, q); err != nil {
+		return "", err
 	}
 	seconds := strconv.FormatInt(max(1, int64(timeout/time.Second)), 10)
 	switch t.Driver {
@@ -201,11 +211,37 @@ func nativeDSN(t Target, raw string, timeout time.Duration) (string, error) {
 		q.Set("allowMultiStatements", nativeTrue)
 		q.Set("connectTimeout", timeout.String())
 		q.Set("readTimeout", timeout.String())
+	case driverKingbase:
+		q.Set("connect_timeout", seconds)
+		u.RawQuery = q.Encode()
+		cfg, parseErr := kb.ParseConfig(u.String())
+		if parseErr != nil || cfg.WireProtocol != kb.WirePG || cfg.TargetSessionAttrs == kb.TargetSessionReadOnly {
+			return "", fmt.Errorf("invalid or read-only native KingbaseES connection")
+		}
+		return u.String(), nil
 	default:
 		return "", fmt.Errorf("unsupported native driver")
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+func validateNativeQueryOptions(t Target, q url.Values) error {
+	seen := map[string]bool{}
+	for key, values := range q {
+		lower := strings.ToLower(key)
+		if len(values) != 1 || seen[lower] || strings.HasPrefix(lower, "x-") {
+			return fmt.Errorf("duplicate or migration-specific native option")
+		}
+		seen[lower] = true
+		if ((lower == "dbaprivilege" || lower == "dba privilege") && values[0] != "") || lower == "initsql" || lower == "sessioninitsql" {
+			return fmt.Errorf("privileged or executable initialization option forbidden")
+		}
+		if t.Driver == driverKingbase && (lower == "user" || lower == "password") {
+			return fmt.Errorf("native KingbaseES credentials must appear only in userinfo")
+		}
+	}
+	return nil
 }
 
 func nativeDM(raw string, timeout time.Duration) (string, error) {
@@ -315,6 +351,8 @@ func (c *connection) driver(table string, timeout time.Duration) (database.Drive
 		driver, err = openDriver.WithInstance(db, &openDriver.Config{MigrationsTable: table, StatementTimeout: timeout})
 	case driverOceanBase:
 		driver, err = obDriver.WithInstance(db, &obDriver.Config{MigrationsTable: table, StatementTimeout: timeout})
+	case driverKingbase:
+		driver, err = kbDriver.WithInstance(db, &kbDriver.Config{MigrationsTable: table, StatementTimeout: timeout})
 	}
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
@@ -371,7 +409,7 @@ func (c *connection) validateIdentity(info serverInfo, admin bool) error {
 		return fmt.Errorf("native product, mode, disposable schema or non-administrator identity mismatch")
 	}
 	switch strings.ToUpper(strings.Split(info.User, "@")[0]) {
-	case "ROOT", "POSTGRES", "GAUSSDB", "DBA":
+	case "ROOT", "POSTGRES", "GAUSSDB", "DBA", "SYSTEM":
 		return fmt.Errorf("administrator connection forbidden")
 	}
 	return nil

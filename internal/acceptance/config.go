@@ -19,6 +19,7 @@ var safeName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 var modes = map[string][]string{
 	driverOracle: {driverOracle}, driverDM: {modeNative, driverOracle, modeMySQL, modePG},
 	driverGaussDB: {"a", modePG}, driverOpenGauss: {"a", modePG}, driverOceanBase: {modeMySQL, driverOracle},
+	driverKingbase: {modePG, driverOracle, modeMySQL, modeSQLServer},
 }
 
 func readConfig(reader io.Reader) (configuration, error) {
@@ -129,10 +130,10 @@ func (t *Target) validate() error {
 func forbiddenSchema(value string) bool {
 	upper := strings.ToUpper(value)
 	switch upper {
-	case "GOIMAGE", "SYS", "SYSTEM", "SYSDBA", "SYSAUDITOR", "SYSSSO", "SYSCAT", "PUBLIC", "MYSQL", "INFORMATION_SCHEMA", "PERFORMANCE_SCHEMA", "OCEANBASE":
+	case "GOIMAGE", "SYS", "SYSTEM", "SYSDBA", "SYSAUDITOR", "SYSSSO", "SYSCAT", "PUBLIC", "MYSQL", "INFORMATION_SCHEMA", "PERFORMANCE_SCHEMA", "OCEANBASE", "SYS_CATALOG", "SYSAUDIT", "SYSMAC", "WMSYS":
 		return true
 	}
-	return strings.HasPrefix(upper, "PG_") || strings.HasPrefix(upper, "SYS$")
+	return strings.HasPrefix(upper, "PG_") || strings.HasPrefix(upper, "SYS$") || strings.HasPrefix(upper, "SYS_")
 }
 
 func (c configuration) selectTargets(name string) ([]Target, error) {

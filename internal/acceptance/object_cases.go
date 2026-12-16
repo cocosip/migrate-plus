@@ -2,12 +2,33 @@ package acceptance
 
 import "fmt"
 
-type objectFixture struct{ ID, Setup, Query, Expected, Reason string }
+type objectFixture struct {
+	ID, Setup, Query, Expected, Reason string
+	Batches                            []string
+}
 
 func objectFixtures(p profile) []objectFixture {
 	result := []objectFixture{}
 	add := func(id, setup, query, want string) {
 		result = append(result, objectFixture{ID: id, Setup: setup, Query: query, Expected: want})
+	}
+	if p.Driver == driverKingbase {
+		add("materialized-view", "INSERT INTO mp_probe VALUES(7); CREATE MATERIALIZED VIEW mp_mv AS SELECT id FROM mp_probe;", "SELECT id FROM mp_mv", "7")
+		if p.Mode == modeSQLServer {
+			result = append(result, objectFixture{
+				ID: "trigger",
+				Batches: []string{
+					"CREATE FUNCTION mp_fn() RETURNS trigger AS $$ BEGIN NEW.id:=NEW.id+1; RETURN NEW; END $$ LANGUAGE plpgsql",
+					"CREATE TRIGGER mp_trigger BEFORE INSERT ON mp_probe FOR EACH ROW EXECUTE PROCEDURE mp_fn()",
+					"INSERT INTO mp_probe VALUES(7)",
+				},
+				Query:    "SELECT id FROM mp_probe",
+				Expected: "8",
+			})
+		} else {
+			add("trigger", "CREATE FUNCTION mp_fn() RETURNS trigger AS $$ BEGIN NEW.id:=NEW.id+1; RETURN NEW; END $$ LANGUAGE plpgsql; CREATE TRIGGER mp_trigger BEFORE INSERT ON mp_probe FOR EACH ROW EXECUTE PROCEDURE mp_fn(); INSERT INTO mp_probe VALUES(7);", "SELECT id FROM mp_probe", "8")
+		}
+		return result
 	}
 	switch p.Family {
 	case driverOracle, driverDM:
@@ -39,7 +60,13 @@ func (s *suite) objectCases() {
 			if err := s.exec("CREATE TABLE mp_probe(id INTEGER PRIMARY KEY)"); err != nil {
 				return err
 			}
-			if err := s.exec(fixture.Setup); err != nil {
+			if len(fixture.Batches) > 0 {
+				for _, batch := range fixture.Batches {
+					if err := s.exec(batch); err != nil {
+						return err
+					}
+				}
+			} else if err := s.exec(fixture.Setup); err != nil {
 				return err
 			}
 			if err := s.want(fixture.Query, fixture.Expected); err != nil {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	ob "github.com/cocosip/go-oceanbase"
@@ -76,6 +77,18 @@ func (c *connection) identity(ctx context.Context) (serverInfo, string, string, 
 		if err != nil {
 			return info, "", "", err
 		}
+	case driverKingbase:
+		var product, mode, address, port string
+		err := c.conn.QueryRowContext(ctx, `SELECT pg_catalog.version(), pg_catalog.current_database(), pg_catalog.current_schema(), CURRENT_USER, pg_catalog.current_setting('database_mode'), COALESCE(pg_catalog.inet_server_addr()::text,'local'), pg_catalog.inet_server_port()::text, (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = CURRENT_USER)`).Scan(&product, &info.Database, &info.Schema, &info.User, &mode, &address, &port, &admin)
+		if err != nil {
+			return info, "", "", err
+		}
+		info.Version = product
+		info.Mode = strings.ToLower(mode)
+		if !strings.Contains(strings.ToLower(product), "kingbase") {
+			return info, "", "", fmt.Errorf("server does not identify as KingbaseES")
+		}
+		server = address + ":" + port
 	default:
 		return info, "", "", fmt.Errorf("unsupported identity adapter")
 	}
@@ -142,6 +155,15 @@ UNION ALL SELECT p.proname, CASE p.prokind WHEN 'f' THEN 'FUNCTION' WHEN 'p' THE
 UNION ALL SELECT t.typname, CASE WHEN t.typtype='d' THEN 'DOMAIN' ELSE 'TYPE' END FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace LEFT JOIN pg_catalog.pg_class c ON c.oid=t.typrelid WHERE n.nspname=$1 AND (t.typrelid=0 OR c.relkind='c') AND NOT (t.typelem<>0 AND t.typlen=-1)
 UNION ALL SELECT pg_catalog.pg_describe_object(d.classid,d.objid,0), 'UNSUPPORTED' FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_namespace n ON n.oid=d.refobjid WHERE n.nspname=$1 AND d.refclassid='pg_catalog.pg_namespace'::regclass AND d.deptype='n' AND d.classid NOT IN ('pg_catalog.pg_class'::regclass,'pg_catalog.pg_proc'::regclass,'pg_catalog.pg_type'::regclass)`
 		args = []any{c.info.Schema}
+	case driverKingbase:
+		query = `SELECT c.relname, CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'p' THEN 'TABLE' WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'L' THEN 'SEQUENCE' ELSE 'UNSUPPORTED' END
+FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relkind NOT IN ('i','I','t','c')
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.deptype IN ('i','a'))
+UNION ALL SELECT p.proname, CASE p.prokind WHEN 'f' THEN 'FUNCTION' WHEN 'p' THEN 'PROCEDURE' ELSE 'UNSUPPORTED' END FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1
+UNION ALL SELECT t.typname, CASE WHEN t.typtype='d' THEN 'DOMAIN' ELSE 'TYPE' END FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace LEFT JOIN pg_catalog.pg_class c ON c.oid=t.typrelid WHERE n.nspname=$1 AND (t.typrelid=0 OR c.relkind='c') AND NOT (t.typelem<>0 AND t.typlen=-1)
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_class owner ON owner.oid = d.refobjid WHERE d.classid = 'pg_catalog.pg_type'::regclass AND d.objid = t.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.deptype = 'a' AND owner.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = $1))
+UNION ALL SELECT pg_catalog.pg_describe_object(d.classid,d.objid,0), 'UNSUPPORTED' FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_namespace n ON n.oid=d.refobjid WHERE n.nspname=$1 AND d.refclassid='pg_catalog.pg_namespace'::regclass AND d.deptype='n' AND d.classid NOT IN ('pg_catalog.pg_class'::regclass,'pg_catalog.pg_proc'::regclass,'pg_catalog.pg_type'::regclass)`
+		args = []any{c.info.Schema}
 	case driverOceanBase:
 		if c.target.Mode == driverOracle {
 			query = `SELECT object_name, object_type FROM ALL_OBJECTS WHERE owner = :1 AND subobject_name IS NULL AND object_type NOT IN ('INDEX','LOB','PACKAGE BODY','TYPE BODY')`
@@ -200,10 +222,30 @@ func (c *connection) column(ctx context.Context, table, column string) (columnIn
 	case driverGaussDB, driverOpenGauss:
 		query = `SELECT COALESCE(domain_name,CASE WHEN data_type='USER-DEFINED' THEN udt_name ELSE data_type END),is_nullable,character_maximum_length,numeric_precision,numeric_scale,column_default FROM information_schema.columns WHERE table_schema=$1 AND table_name=$2 AND column_name=$3`
 		args = []any{c.info.Schema, table, column}
+	case driverKingbase:
+		query = `SELECT pg_catalog.format_type(a.atttypid, a.atttypmod), NOT a.attnotnull, pg_catalog.pg_get_expr(d.adbin, d.adrelid)
+FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+WHERE n.nspname = ? AND c.relname = ? AND a.attname = ? AND a.attnum > 0 AND NOT a.attisdropped`
+		args = []any{c.info.Schema, table, column}
 	default:
 		return columnInfo{}, fmt.Errorf("unsupported column adapter")
 	}
 	var info columnInfo
+	if c.target.Driver == driverKingbase {
+		var typeName, defaultValue sql.NullString
+		var nullable bool
+		err := c.conn.QueryRowContext(ctx, query, args...).Scan(&typeName, &nullable, &defaultValue)
+		if err != nil {
+			return columnInfo{}, err
+		}
+		info.Type = typeName.String
+		info.Nullable = nullable
+		info.Default = defaultValue.String
+		info.Length, info.Precision, info.Scale = kingbaseTypeShape(info.Type)
+		return info, nil
+	}
 	var nullable string
 	var length, precision, scale sql.NullInt64
 	var defaultValue sql.NullString
@@ -214,6 +256,34 @@ func (c *connection) column(ctx context.Context, table, column string) (columnIn
 	info.Scale = scale.Int64
 	info.Default = defaultValue.String
 	return info, err
+}
+
+// kingbaseTypeShape derives logical length or numeric precision/scale from
+// pg_catalog.format_type output, which is available in every compatibility mode.
+func kingbaseTypeShape(typeName string) (length, precision, scale int64) {
+	base, params, hasParams := strings.Cut(typeName, "(")
+	upper := strings.ToUpper(strings.TrimSpace(base))
+	if !hasParams {
+		return 0, 0, 0
+	}
+	params = strings.TrimSuffix(params, ")")
+	fields := strings.FieldsFunc(params, func(r rune) bool { return r == ',' || r == ' ' })
+	if len(fields) == 0 {
+		return 0, 0, 0
+	}
+	first, _ := strconv.ParseInt(fields[0], 10, 64)
+	switch {
+	case strings.Contains(upper, "CHAR"):
+		return first, 0, 0
+	case upper == "NUMERIC" || upper == "DECIMAL" || upper == "NUMBER" || strings.HasSuffix(upper, " NUMERIC") || strings.HasSuffix(upper, " DECIMAL"):
+		precision = first
+		if len(fields) > 1 {
+			scale, _ = strconv.ParseInt(fields[1], 10, 64)
+		}
+		return 0, precision, scale
+	default:
+		return 0, 0, 0
+	}
 }
 
 const oracleColumnSQL = `SELECT DATA_TYPE, NULLABLE, CASE WHEN DATA_TYPE IN ('CHAR','VARCHAR','VARCHAR2','NCHAR','NVARCHAR','NVARCHAR2') THEN CHAR_LENGTH ELSE DATA_LENGTH END, DATA_PRECISION, DATA_SCALE, DATA_DEFAULT FROM ALL_TAB_COLUMNS WHERE OWNER = :1 AND TABLE_NAME = :2 AND COLUMN_NAME = :3`

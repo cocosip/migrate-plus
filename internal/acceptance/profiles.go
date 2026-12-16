@@ -16,6 +16,8 @@ func profiles() []profile {
 		{driverGaussDB, modeA, modePG}, {driverGaussDB, modePG, modePG},
 		{driverOpenGauss, modeA, modePG}, {driverOpenGauss, modePG, modePG},
 		{driverOceanBase, modeMySQL, modeMySQL}, {driverOceanBase, driverOracle, driverOracle},
+		{driverKingbase, modePG, modePG}, {driverKingbase, driverOracle, driverOracle},
+		{driverKingbase, modeMySQL, modeMySQL}, {driverKingbase, modeSQLServer, modeSQLServer},
 	}
 	result := make([]profile, 0, len(definitions))
 	for _, d := range definitions {
