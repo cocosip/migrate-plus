@@ -490,5 +490,6 @@ The implementation must resolve actual metadata/Drop SQL on each tested build,
 session-versus-server parameter availability, supported vendor-style quoting,
 credential escaping, and native locking behavior. These require source/manual
 checks plus real DM connections; they are not reasons to substitute another
-database's semantics. No real DM instance has been exercised. Exact available test builds and connection details can be provided when
-integration validation begins.
+database's semantics. Real-server verification is recorded in the status above
+and in the driver guide; other builds and modes remain unverified until
+exercised.
