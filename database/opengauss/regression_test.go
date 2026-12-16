@@ -2,6 +2,7 @@ package opengauss
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"regexp"
 	"strings"
@@ -97,5 +98,20 @@ func TestInitializationRejectsNonPermanentState(t *testing.T) {
 				t.Fatalf("non-permanent migration state = %v", err)
 			}
 		})
+	}
+}
+
+func TestVersionTransactionTimeoutDiscardsSession(t *testing.T) {
+	d, mock := initializedDriver(t)
+	d.config.StatementTimeout = 10 * time.Millisecond
+	mock.ExpectBegin()
+	mock.ExpectExec(`DELETE FROM`).WillDelayFor(time.Second).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectRollback()
+	mock.ExpectClose()
+	if err := d.SetVersion(-1, false); err == nil {
+		t.Fatal("transaction timeout was ignored")
+	}
+	if _, _, err := d.Version(); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("reused a timed out transaction session: %v", err)
 	}
 }

@@ -337,11 +337,12 @@ func (d *Kingbase) SetVersion(version int, dirty bool) (err error) {
 	defer cancel()
 	query := `DELETE FROM ` + d.versionTable()
 	defer func() { err = d.operationError(ctx, query, err) }()
-	tx, err := d.conn.BeginTx(ctx, nil)
+	tx, releaseTx, err := d.beginSetVersion(ctx)
 	if err != nil {
 		d.discard()
 		return err
 	}
+	defer releaseTx()
 	defer func() {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 			err = errors.Join(err, rollbackErr)
@@ -366,6 +367,28 @@ func (d *Kingbase) SetVersion(version int, dirty bool) (err error) {
 		return err
 	}
 	return nil
+}
+
+// beginSetVersion bounds BEGIN with the operation timeout, then detaches the
+// transaction from that cancellation. Otherwise database/sql's asynchronous
+// timeout rollback can close the reserved connection while discard uses Raw.
+func (d *Kingbase) beginSetVersion(ctx context.Context) (*sql.Tx, context.CancelFunc, error) {
+	txCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+	tx, err := d.conn.BeginTx(txCtx, nil)
+	if !stop() {
+		cancel()
+		if err == nil {
+			d.abandon()
+			return nil, nil, ctx.Err()
+		}
+		return nil, nil, err
+	}
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return tx, cancel, nil
 }
 
 // Version returns NilVersion for empty state and rejects corrupt or ambiguous rows.
@@ -481,6 +504,12 @@ func (d *Kingbase) discard() {
 	if d.broken.CompareAndSwap(false, true) {
 		d.stopLock()
 		_ = d.conn.Raw(func(any) error { return sqldriver.ErrBadConn })
+	}
+}
+
+func (d *Kingbase) abandon() {
+	if d.broken.CompareAndSwap(false, true) {
+		d.stopLock()
 	}
 }
 

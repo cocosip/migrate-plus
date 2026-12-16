@@ -7,11 +7,14 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	ob "github.com/cocosip/go-oceanbase"
 	"github.com/golang-migrate/migrate/v4/database"
 )
+
+const mysqlBigIntColumn = "BIGINT"
 
 func versionColumnRows() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{objectNameColumn, "type", "precision", "scale", "nullable", "column_type"})
@@ -112,17 +115,32 @@ func TestValidateExistingVersionColumnsRejectsNarrowVersion(t *testing.T) {
 }
 
 func TestValidateExistingVersionColumnsRejectsUnsignedMySQLVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, columnType string
+	}{
+		{"BIGINT", mysqlBigIntColumn, "bigint(20) unsigned"},
+		{"DECIMAL", "DECIMAL", "decimal(20,0) unsigned"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, mock := mockDriver(t, ob.CompatibilityModeMySQL)
+			mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().
+				AddRow("VERSION", tc.kind, 20, 0, "NO", tc.columnType).AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
+			if err := d.validateVersionColumns(context.Background()); err == nil {
+				t.Fatal("accepted an unsigned version column that cannot store NilVersion")
+			}
+		})
+	}
 	d, mock := mockDriver(t, ob.CompatibilityModeMySQL)
 	mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().
-		AddRow("VERSION", "BIGINT", 20, 0, "NO", "bigint(20) unsigned").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
-	if err := d.validateVersionColumns(context.Background()); err == nil {
-		t.Fatal("accepted an unsigned BIGINT version column that cannot store NilVersion")
+		AddRow("VERSION", mysqlBigIntColumn, 20, 0, "NO", "bigint(20)").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
+	if err := d.validateVersionColumns(context.Background()); err != nil {
+		t.Fatalf("rejected a signed OceanBase BIGINT version column: %v", err)
 	}
 	d, mock = mockDriver(t, ob.CompatibilityModeMySQL)
 	mock.ExpectQuery(`SELECT column_name`).WillReturnRows(versionColumnRows().
-		AddRow("VERSION", "BIGINT", 20, 0, "NO", "bigint(20)").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
+		AddRow("VERSION", "DECIMAL", 20, 0, "NO", "decimal(20,0)").AddRow("DIRTY", "TINYINT", 3, 0, "NO", "tinyint(4)"))
 	if err := d.validateVersionColumns(context.Background()); err != nil {
-		t.Fatalf("rejected a signed OceanBase BIGINT version column: %v", err)
+		t.Fatalf("rejected a signed OceanBase DECIMAL version column: %v", err)
 	}
 }
 
@@ -170,5 +188,21 @@ func TestOracleDropOrdersTypeDependencies(t *testing.T) {
 func TestWithInstanceValidatesBeforeReservingConnection(t *testing.T) {
 	if _, err := WithInstance(nil, nil); err == nil {
 		t.Fatal("accepted nil instance")
+	}
+}
+
+func TestVersionTransactionTimeoutDiscardsSession(t *testing.T) {
+	d, mock := mockDriver(t, ob.CompatibilityModeMySQL)
+	d.config.StatementTimeout = 10 * time.Millisecond
+	expectSession(mock, d.mode, "APP")
+	mock.ExpectBegin()
+	mock.ExpectExec(`DELETE FROM`).WillDelayFor(time.Second).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectRollback()
+	mock.ExpectClose()
+	if err := d.SetVersion(-1, false); err == nil {
+		t.Fatal("transaction timeout was ignored")
+	}
+	if _, _, err := d.Version(); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("reused a timed out transaction session: %v", err)
 	}
 }

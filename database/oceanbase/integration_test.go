@@ -32,7 +32,7 @@ func integrationInteger(mode ob.CompatibilityMode) string {
 	if mode == ob.CompatibilityModeOracle {
 		return "NUMBER(19)"
 	}
-	return "BIGINT"
+	return mysqlBigIntColumn
 }
 
 func runIntegration(t *testing.T, env string, mode ob.CompatibilityMode) {

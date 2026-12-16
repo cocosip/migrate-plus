@@ -22,11 +22,12 @@ func (d *OceanBase) SetVersion(version int, dirty bool) (err error) {
 	if err := d.checkSession(ctx); err != nil {
 		return err
 	}
-	tx, err := d.conn.BeginTx(ctx, nil)
+	tx, releaseTx, err := d.beginSetVersion(ctx)
 	if err != nil {
 		d.discard()
 		return err
 	}
+	defer releaseTx()
 	defer func() {
 		rollbackErr := tx.Rollback()
 		if errors.Is(rollbackErr, sql.ErrTxDone) {
@@ -60,6 +61,28 @@ func (d *OceanBase) SetVersion(version int, dirty bool) (err error) {
 		d.discard()
 	}
 	return err
+}
+
+// beginSetVersion bounds BEGIN with the operation timeout, then detaches the
+// transaction from that cancellation. Otherwise database/sql's asynchronous
+// timeout rollback can close the reserved connection while discard uses Raw.
+func (d *OceanBase) beginSetVersion(ctx context.Context) (*sql.Tx, context.CancelFunc, error) {
+	txCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+	tx, err := d.conn.BeginTx(txCtx, nil)
+	if !stop() {
+		cancel()
+		if err == nil {
+			d.abandon()
+			return nil, nil, ctx.Err()
+		}
+		return nil, nil, err
+	}
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return tx, cancel, nil
 }
 
 // Version returns NilVersion for empty history and refuses ambiguous or corrupt state.
@@ -169,7 +192,7 @@ func (d *OceanBase) validateVersionColumns(ctx context.Context) error {
 				// OceanBase reports BIGINT precision 19 or 20; UNSIGNED lacks the NilVersion range.
 				unsigned := strings.Contains(strings.ToLower(columnType.String), "unsigned")
 				valid = (kind == "bigint" && !unsigned && precision.Valid && precision.Int64 >= 19) ||
-					((kind == "number" || kind == "decimal") && (!precision.Valid || precision.Int64 >= 19))
+					((kind == "number" || kind == "decimal") && !unsigned && (!precision.Valid || precision.Int64 >= 19))
 			case "dirty":
 				valid = kind == "bigint" || kind == "tinyint" || kind == "smallint" || kind == "int" || kind == "integer" || ((kind == "number" || kind == "decimal") && (!precision.Valid || precision.Int64 >= 1))
 			}

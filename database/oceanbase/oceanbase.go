@@ -250,6 +250,12 @@ func (d *OceanBase) discard() {
 	}
 }
 
+func (d *OceanBase) abandon() {
+	if d.broken.CompareAndSwap(false, true) {
+		d.stopLock()
+	}
+}
+
 func (d *OceanBase) operationError(ctx context.Context, query string, err error) error {
 	if ctx.Err() != nil {
 		err = errors.Join(err, ctx.Err())
