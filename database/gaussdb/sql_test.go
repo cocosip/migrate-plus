@@ -19,6 +19,25 @@ func TestScriptPreflightPreservesNativeSQL(t *testing.T) {
 	}
 }
 
+func TestScriptPreflightAcceptsPositionalParameters(t *testing.T) {
+	for _, mode := range []string{"A", "PG"} {
+		caps := capabilities{mode: mode, standardStrings: true}
+		for _, script := range []string{
+			"PREPARE p(int) AS SELECT $1;",
+			"SELECT $1 + $2, $10::text;",
+		} {
+			if err := validateScript(script, caps); err != nil {
+				t.Errorf("%s mode rejected positional parameter %q: %v", mode, script, err)
+			}
+		}
+		for _, script := range []string{"SELECT $tag$unclosed;", "SELECT $;"} {
+			if err := validateScript(script, caps); err == nil {
+				t.Errorf("%s mode accepted invalid dollar token %q", mode, script)
+			}
+		}
+	}
+}
+
 func TestScriptPreflightRejectsProtocolAndClientCommandsBeforeExecution(t *testing.T) {
 	for _, script := range []string{
 		"COPY t FROM STDIN;\n1\n\\.", "SELECT 1; /* comment */ COPY t TO STDOUT;", "COPY t FROM '/server/file';",

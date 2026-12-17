@@ -258,7 +258,10 @@ including the state table, using mode-appropriate identifier quoting. Catalog
 collection is identical in shape to the
 GaussDB driver: `pg_class` relations (extension-owned and index/toast/composite
 relations excluded), `pg_proc` routines with identity arguments, `pg_type`
-types and domains; `pg_constraint` foreign keys dropped first; a recursive
+types and domains. In B mode, server-returned routine identity arguments use
+backtick quoting with doubled embedded backticks, which the B parser cannot
+parse; Drop rewrites those identifier tokens to backticks or `U&"..."` as
+appropriate before generating the DDL. `pg_constraint` foreign keys dropped first; a recursive
 `pg_depend` walk classifying internal/auto/extension/external dependencies;
 topological ordering that refuses cycles and external or extension-owned
 dependencies before any DDL runs. Only native `RESTRICT` is used, never
@@ -302,7 +305,9 @@ including domains, native type round trips, B-mode escaped double-quoted
 strings and `#` comments, rejection of COPY hidden by those forms, and
 rejection of identity state columns. B-mode table and column names containing
 backtick, double-quote and backslash characters were created, queried and
-dropped through the generated `U&"..."` identifiers. The standalone `cmd/migrate-test` A, B, C,
+dropped through the generated `U&"..."` identifiers. A B-mode function taking a
+type name containing a backtick was also created and dropped through the
+rewritten identity-argument path. The standalone `cmd/migrate-test` A, B, C,
 D and PG profiles each passed 247 cases with 0 failures and 0 blocked cases;
 conditional capability entries remained skipped (28 for A, 20 for the other
 modes), so the runner reports `complete=false` and exits 1, as designed. The

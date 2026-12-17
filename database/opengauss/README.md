@@ -212,7 +212,10 @@ preflights catalog dependencies and rejects external dependents, external owned
 objects, extension ownership, unsupported objects and unresolved cycles before
 DDL. Local foreign keys are removed first; other objects are ordered by
 dependency. Native RESTRICT is used without CASCADE. Domains are removed with
-`DROP TYPE` in A, B, C, D and PG modes. Concurrent catalog changes or a later
+`DROP TYPE` in A, B, C, D and PG modes. In B mode, backtick-quoted routine
+identity arguments returned by `pg_get_function_identity_arguments` are
+rewritten so names containing a backtick use the `U&"..."` form accepted by
+the server. Concurrent catalog changes or a later
 permission/DDL error can leave partial cleanup. Close and reopen after Drop.
 Never run it on a shared schema.
 

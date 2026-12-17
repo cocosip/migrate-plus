@@ -55,7 +55,7 @@ func wordsContainRoutine(words []string) bool {
 	}
 	for _, word := range words[:min(len(words), 4)] {
 		switch word {
-		case "FUNCTION", "PROCEDURE", "PACKAGE", "TRIGGER":
+		case objectFunction, objectProcedure, "PACKAGE", "TRIGGER":
 			return true
 		}
 	}

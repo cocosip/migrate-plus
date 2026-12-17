@@ -17,6 +17,11 @@ import (
 
 const testSchema = "app"
 
+const (
+	testColumnName    = "name"
+	testColumnVersion = "version"
+)
+
 var relationColumns = []string{"relkind", "relpersistence"}
 
 func mockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
@@ -62,7 +67,7 @@ func expectMetadata(mock sqlmock.Sqlmock, mode string, coordinators int) {
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(coordinators))
 }
 
-func versionRows() *sqlmock.Rows { return sqlmock.NewRows([]string{"version", "dirty"}) }
+func versionRows() *sqlmock.Rows { return sqlmock.NewRows([]string{testColumnVersion, "dirty"}) }
 
 func expectScriptSettings(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(regexp.QuoteMeta(scriptSettingsSQL)).
@@ -79,8 +84,8 @@ func expectRun(mock sqlmock.Sqlmock, pattern string) *sqlmock.ExpectedExec {
 }
 
 func stateColumns() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"name", "type", "not_null", "primary"}).
-		AddRow("version", 20, true, true).AddRow("dirty", 21, true, false)
+	return sqlmock.NewRows([]string{testColumnName, "type", "not_null", "identity", "generated", "primary"}).
+		AddRow(testColumnVersion, 20, true, "0", "\x00", true).AddRow("dirty", 21, true, "0", "\x00", false)
 }
 
 func expectVersionTable(mock sqlmock.Sqlmock, exists bool) {
@@ -179,11 +184,42 @@ func TestInitializationRejectsAdditionalStateColumn(t *testing.T) {
 	mock.ExpectQuery(`SELECT c.relkind, c.relpersistence FROM pg_catalog.pg_class`).WithArgs(int64(42), "schema_migrations").
 		WillReturnRows(sqlmock.NewRows(relationColumns).AddRow("r", "p"))
 	mock.ExpectQuery(`SELECT a.attname, a.atttypid::bigint`).WithArgs(int64(42), "schema_migrations").
-		WillReturnRows(stateColumns().AddRow("note", 25, true, false))
+		WillReturnRows(stateColumns().AddRow("note", 25, true, "0", "\x00", false))
 	expectUnlock(mock, true)
 	mock.ExpectClose()
 	if _, err := withInstance(db, nil, idleStatus); err == nil || !strings.Contains(err.Error(), "additional migration state column") {
 		t.Fatalf("accepted additional migration state column: %v", err)
+	}
+}
+
+func TestInitializationRejectsIdentityAndGeneratedStateColumns(t *testing.T) {
+	for _, tc := range []struct {
+		name, column, identity, generated string
+	}{
+		{"identity always version", testColumnVersion, "a", ""},
+		{"identity by default version", testColumnVersion, "d", ""},
+		{"identity on null version", testColumnVersion, "n", ""},
+		{"generated dirty", "dirty", "", "s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := mockDB(t)
+			expectMetadata(mock, "PG", 0)
+			expectLock(mock, true)
+			mock.ExpectQuery(`SELECT c.relkind, c.relpersistence FROM pg_catalog.pg_class`).WithArgs(int64(42), "schema_migrations").
+				WillReturnRows(sqlmock.NewRows(relationColumns).AddRow("r", "p"))
+			rows := sqlmock.NewRows([]string{testColumnName, "type", "not_null", "identity", "generated", "primary"})
+			if tc.column == testColumnVersion {
+				rows.AddRow(testColumnVersion, 20, true, tc.identity, tc.generated, true).AddRow("dirty", 21, true, "0", "\x00", false)
+			} else {
+				rows.AddRow(testColumnVersion, 20, true, "0", "\x00", true).AddRow("dirty", 21, true, tc.identity, tc.generated, false)
+			}
+			mock.ExpectQuery(`SELECT a.attname, a.atttypid::bigint`).WithArgs(int64(42), "schema_migrations").WillReturnRows(rows)
+			expectUnlock(mock, true)
+			mock.ExpectClose()
+			if _, err := withInstance(db, nil, idleStatus); err == nil || !strings.Contains(err.Error(), "state requires") {
+				t.Fatalf("accepted identity/generated state column: %v", err)
+			}
+		})
 	}
 }
 

@@ -49,6 +49,8 @@ func integrationQuotedIdentifiers(t *testing.T, raw string) {
 		weirdTable = quoteQualified(g.caps.mode, g.schema, "migrate_plus`\"\\")
 		weirdColumn := quoteIdentifier(g.caps.mode, "co`l\"\\")
 		script += " CREATE TABLE " + weirdTable + " (" + weirdColumn + " BIGINT); INSERT INTO " + weirdTable + " (" + weirdColumn + ") VALUES (1);"
+		weirdType := quoteIdentifier(g.caps.mode, "migrate_plus_fn_type`x")
+		script += " CREATE DOMAIN " + weirdType + " AS INT; CREATE FUNCTION migrate_plus_weird_fn(" + weirdType + ") RETURNS INT AS $$ SELECT $1::INT $$ LANGUAGE SQL;"
 	}
 	if err := g.Run(strings.NewReader(script)); err != nil {
 		t.Fatal(err)

@@ -79,10 +79,11 @@ func scriptToken(s string, i int, caps capabilities) (int, string, error) {
 		escaped := s[i] == '\'' && (!caps.standardStrings || (i > 0 && (s[i-1] == 'e' || s[i-1] == 'E') && (i < 2 || !identifierByte(s[i-2]))))
 		return quoteEnd(s, i, escaped)
 	case s[i] == '$':
-		if end, ok := dollarQuoteEnd(s, i); ok {
-			return end, "", nil
+		end, err := dollarTokenEnd(s, i)
+		if err != nil {
+			return 0, "", err
 		}
-		return 0, "", fmt.Errorf("gaussdb: invalid or unterminated dollar quote")
+		return end, "", nil
 	case s[i] == '`':
 		return 0, "", fmt.Errorf("gaussdb: backtick quoting is unsupported; use native quoted identifiers")
 	case identifierByte(s[i]):
@@ -192,6 +193,20 @@ func dollarQuoteEnd(s string, start int) (int, bool) {
 		return end + 1 + closeAt + len(tag), true
 	}
 	return 0, false
+}
+
+func dollarTokenEnd(s string, start int) (int, error) {
+	if end, ok := dollarQuoteEnd(s, start); ok {
+		return end, nil
+	}
+	if start+1 < len(s) && s[start+1] >= '0' && s[start+1] <= '9' {
+		end := start + 2
+		for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+			end++
+		}
+		return end, nil
+	}
+	return 0, fmt.Errorf("gaussdb: invalid or unterminated dollar quote")
 }
 
 func identifierByte(b byte) bool {

@@ -93,3 +93,20 @@ func TestBQuoteIdentifierUsesUnicodeFormForBackticks(t *testing.T) {
 		t.Errorf("PG quoteIdentifier = %q", got)
 	}
 }
+
+func TestBRoutineIdentityArgumentsRewriteBackticks(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"integer", "integer"},
+		{"`mix``type`", "U&\"mix`type\""},
+		{"`sch`.`mix``type`[]", "`sch`.U&\"mix`type\"[]"},
+		{"character varying(10)", "character varying(10)"},
+	} {
+		got, err := rewriteBIdentityArguments(tc.input)
+		if err != nil || got != tc.want {
+			t.Errorf("rewriteBIdentityArguments(%q) = %q, %v; want %q", tc.input, got, err, tc.want)
+		}
+	}
+	if _, err := rewriteBIdentityArguments("`unterminated"); err == nil {
+		t.Error("accepted unterminated backtick identifier")
+	}
+}

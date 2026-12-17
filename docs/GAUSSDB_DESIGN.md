@@ -255,7 +255,8 @@ the session lock. Validate an existing table's permanent ordinary relation
 kind (`relkind 'r'`, `relpersistence 'p'`; unlogged and temporary tables are
 rejected because unlogged contents can be discarded on restart or failover),
 non-null BIGINT version with a single-column primary key, non-null integer dirty
-column and current data. Existing CHECK expressions are not interpreted;
+column, no identity (`pg_attribute.attidentity`) or generated
+(`pg_attrdef.adgencol`) columns, and current data. Existing CHECK expressions are not interpreted;
 Version always enforces dirty 0/1 and at most one row. A BOOLEAN dirty column is not
 silently reused or converted. A conflicting view or other relation is an error.
 
@@ -318,6 +319,7 @@ comments or supported routine bodies as though it were a client command.
 Implement only the lexical preflight needed for this boundary in a local
 `sql.go`: recognize top-level COPY commands and client-only directives while
 respecting verified string, identifier, comment and routine-body quoting.
+Positional `$n` parameters are recognized as parameter tokens outside dollar quotes.
 Keep it separate from statement execution; do not split or rewrite SQL. Its
 lexical rules follow the actual mode and effective string settings where
 they differ. Byte scanning is limited to UTF8 client sessions and valid UTF8 files;

@@ -119,7 +119,8 @@ actual compatibility, `standard_conforming_strings` and `client_encoding` settin
 refreshed before each nonempty file; non-UTF8 client encodings are rejected.
 It recognizes nested comments, quoted identifiers, ordinary/escape/dollar
 strings (including escape-string continuation across newlines and line comments)
-and A-mode alternative quotes. It is not a complete SQL validator.
+and A-mode alternative quotes, and accepts positional `$n` parameters. It is
+not a complete SQL validator.
 Configure lexical settings before migration; scripts must not change their
 meaning while a file is being parsed. Avoid changing authentication, routing,
 database or lock ownership, including `DISCARD ALL` and advisory-unlock calls.
@@ -140,7 +141,9 @@ The state table must be a permanent ordinary table: unlogged and temporary
 tables are rejected through `pg_class.relpersistence`, because unlogged
 contents can be discarded on failover or restart while persistent objects
 remain. It needs a non-null BIGINT primary-key
-version and non-null integer dirty column. It is not converted automatically.
+version and non-null integer dirty column; neither column may be an identity
+(`pg_attribute.attidentity`) or generated (`pg_attrdef.adgencol`) column. It is
+not converted automatically.
 
 Do not assume atomic DDL across modes/builds. Earlier statements may already
 have committed when a file fails. Repair actual database state before upstream

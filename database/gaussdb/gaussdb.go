@@ -445,6 +445,8 @@ func (g *GaussDB) ensureVersionTable() (err error) {
 		return fmt.Errorf("gaussdb: migration state must be a permanent ordinary table")
 	}
 	query = `SELECT a.attname, a.atttypid::bigint, a.attnotnull,
+COALESCE(a.attidentity::text, ''),
+COALESCE((SELECT d.adgencol::text FROM pg_catalog.pg_attrdef d WHERE d.adrelid = a.attrelid AND d.adnum = a.attnum), ''),
 EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'p'
 AND pg_catalog.array_length(k.conkey, 1) = 1 AND a.attnum = ANY(k.conkey))
 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
@@ -462,15 +464,17 @@ func validateVersionColumns(rows *sql.Rows) error {
 		var name string
 		var oid int64
 		var notNull, primary bool
-		if err := rows.Scan(&name, &oid, &notNull, &primary); err != nil {
+		var identity, generated sql.NullString
+		if err := rows.Scan(&name, &oid, &notNull, &identity, &generated, &primary); err != nil {
 			return err
 		}
 		if name != "version" && name != "dirty" {
 			return fmt.Errorf("gaussdb: unsupported additional migration state column %q", name)
 		}
-		valid := name == "version" && oid == 20 && primary || name == "dirty" && (oid == 20 || oid == 21 || oid == 23)
+		valid := (name == "version" && oid == 20 && primary || name == "dirty" && (oid == 20 || oid == 21 || oid == 23)) &&
+			!columnFlagSet(identity) && !columnFlagSet(generated)
 		if seen[name] || !notNull || !valid {
-			return fmt.Errorf("gaussdb: state requires a BIGINT primary version and non-null integer dirty column")
+			return fmt.Errorf("gaussdb: state requires a BIGINT primary version and non-null integer dirty column without identity or generated values")
 		}
 		seen[name] = true
 	}
@@ -478,6 +482,14 @@ func validateVersionColumns(rows *sql.Rows) error {
 		return fmt.Errorf("gaussdb: missing migration state columns")
 	}
 	return nil
+}
+
+func columnFlagSet(value sql.NullString) bool {
+	if !value.Valid {
+		return false
+	}
+	flag := strings.TrimRight(value.String, "\x00")
+	return flag != "" && flag != "0"
 }
 
 func (g *GaussDB) versionTable() string {

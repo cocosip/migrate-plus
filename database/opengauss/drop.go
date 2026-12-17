@@ -24,6 +24,11 @@ type foreignKey struct {
 	table, constraint string
 }
 
+const (
+	objectFunction  = "FUNCTION"
+	objectProcedure = "PROCEDURE"
+)
+
 func quoteIdentifier(mode, name string) string {
 	if mode != "B" {
 		return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
@@ -94,7 +99,7 @@ func (g *OpenGauss) Drop() error {
 		}
 		for i, object := range ordered {
 			name := quoteQualified(g.caps.mode, g.schema, object.name)
-			if object.kind == "FUNCTION" || object.kind == "PROCEDURE" {
+			if object.kind == objectFunction || object.kind == objectProcedure {
 				name += "(" + object.args + ")"
 			}
 			if err := g.exec(`DROP ` + object.kind + ` ` + name + ` RESTRICT`); err != nil {
@@ -145,11 +150,55 @@ ORDER BY 1, 2`
 			if object.kind == "UNSUPPORTED" {
 				return fmt.Errorf("opengauss: Drop encountered an unsupported relation or routine")
 			}
+			if g.caps.mode == "B" && (object.kind == objectFunction || object.kind == objectProcedure) {
+				args, err := rewriteBIdentityArguments(object.args)
+				if err != nil {
+					return fmt.Errorf("opengauss: invalid B-mode routine identity arguments: %w", err)
+				}
+				object.args = args
+			}
 			objects = append(objects, object)
 		}
 		return nil
 	}, g.schemaID)
 	return objects, err
+}
+
+// rewriteBIdentityArguments converts the server's B-mode backtick-quoted
+// routine signature into identifiers the B-mode parser accepts. The server
+// doubles an embedded backtick, but B-mode backtick quoting cannot escape it;
+// use a U&"..." identifier for such names.
+func rewriteBIdentityArguments(args string) (string, error) {
+	var out strings.Builder
+	for i := 0; i < len(args); {
+		if args[i] != '`' {
+			out.WriteByte(args[i])
+			i++
+			continue
+		}
+		i++
+		var name strings.Builder
+		closed := false
+		for i < len(args) {
+			if args[i] == '`' {
+				if i+1 < len(args) && args[i+1] == '`' {
+					name.WriteByte('`')
+					i += 2
+					continue
+				}
+				i++
+				closed = true
+				break
+			}
+			name.WriteByte(args[i])
+			i++
+		}
+		if !closed {
+			return "", fmt.Errorf("unterminated backtick identifier")
+		}
+		out.WriteString(quoteIdentifier("B", name.String()))
+	}
+	return out.String(), nil
 }
 
 func (g *OpenGauss) foreignKeys() ([]foreignKey, error) {
