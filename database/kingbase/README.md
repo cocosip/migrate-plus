@@ -2,7 +2,7 @@
 
 Native KingbaseES driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-kingbase v0.2.0`](https://github.com/cocosip/go-kingbase/tree/v0.2.0).
+[`github.com/cocosip/go-kingbase v0.2.1`](https://github.com/cocosip/go-kingbase/tree/v0.2.1).
 The driver registers `kingbase` and has been exercised against KingbaseES
 V009R001C010 (V9R1C10) in all four compatibility modes (`oracle`, `mysql`, `pg`
 and `sqlserver`) over TLS with disposable schemas. See the
@@ -38,12 +38,14 @@ migrate-plus -path ./migrations -database 'kingbase://user:password@host:54321/a
 The database path (`/appdb`) identifies the database; `search_path` selects the
 schema that `current_schema()` resolves for migration SQL and state. Create the
 intended, empty disposable schema before running migrations. URL-encode
-credentials and query values (for example `#` as `%23`).
+credentials and query values (for example `#` as `%23` and space as `%20`);
+`+` remains a literal plus, and native query encoding and alias order are
+preserved after migration options are removed.
 
 | Migration parameter | Meaning |
 |---|---|
 | `x-migrations-table` | Default `schema_migrations`; ASCII `[A-Za-z][A-Za-z0-9_]*`, at most 63 bytes and within the server `max_identifier_length`. Case is preserved and the name is always quoted |
-| `x-statement-timeout` | Positive integer milliseconds; bounds the entire SQL file, each internal operation and the entire lock attempt; absent means no driver timeout |
+| `x-statement-timeout` | Positive integer milliseconds; bounds the entire SQL file, each internal operation including state `COMMIT`, and the entire lock attempt; absent means no driver timeout |
 
 Migration options are removed before native parsing; unknown `x-*` options,
 duplicate query parameters, empty migration values and URL fragments are
@@ -55,6 +57,10 @@ through `kingbase.NewConnector` + `sql.OpenDB`. Native options include
 `read-write`) and `compatibility_mode`. Only the PG wire protocol is accepted;
 `wire_protocol=mysql` is rejected. Read-only target routing is rejected.
 Native parse errors are masked so credentials are not echoed.
+Only `x-*` query segments are stripped; the remaining raw query is passed
+through without re-encoding or sorting, so `%20` stays a space, `+` stays a
+literal plus, and alias precedence (`mode=oracle&compatibilityMode=pg` selects
+`pg`) is preserved.
 
 The distributed CLI compiles in this driver. A custom CLI or application must
 import it explicitly; Go drivers are selected at build time.
@@ -166,6 +172,9 @@ mode requires `BEGIN TRANSACTION` and `COMMIT TRANSACTION` (bare `BEGIN` is
 rejected by that server, while the driver's idle-cleanup `ROLLBACK` works).
 Failed cleanup, timeouts and connection failures discard the physical session;
 continuing requires a new driver, with no reconnect or SQL replay.
+With go-kingbase v0.2.1 and later, the transaction retains the `BeginTx`
+context for `COMMIT`, so `StatementTimeout` also bounds the state `COMMIT`; a
+sent COMMIT whose outcome becomes uncertain discards the session.
 
 State uses BIGINT `version` and SMALLINT `dirty` (0/1), committed with
 transactional `DELETE`/`INSERT`, including dirty version `-1`. Empty history

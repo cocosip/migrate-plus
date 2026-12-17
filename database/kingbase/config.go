@@ -94,14 +94,13 @@ func parseURL(raw string) (*kb.Config, *Config, error) {
 			if err := migrationOption(&config, lower, values[0]); err != nil {
 				return nil, nil, err
 			}
-			query.Del(key)
 		}
 	}
 	normalized, err := prepareConfig(&config)
 	if err != nil {
 		return nil, nil, err
 	}
-	u.RawQuery = query.Encode()
+	u.RawQuery = stripMigrationOptions(u.RawQuery)
 	native, err := kb.ParseConfig(u.String())
 	if err != nil {
 		// Native parse errors can retain query passwords even after userinfo redaction.
@@ -114,6 +113,28 @@ func parseURL(raw string) (*kb.Config, *Config, error) {
 		return nil, nil, fmt.Errorf("kingbase: migrations require a writable primary session")
 	}
 	return native, &normalized, nil
+}
+
+// stripMigrationOptions removes x-* query segments without re-encoding or
+// reordering the remaining native options.
+func stripMigrationOptions(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+	segments := strings.Split(rawQuery, "&")
+	kept := make([]string, 0, len(segments))
+	for _, segment := range segments {
+		rawKey := segment
+		if i := strings.IndexByte(rawKey, '='); i >= 0 {
+			rawKey = rawKey[:i]
+		}
+		key, err := url.QueryUnescape(rawKey)
+		if err == nil && strings.HasPrefix(strings.ToLower(key), "x-") {
+			continue
+		}
+		kept = append(kept, segment)
+	}
+	return strings.Join(kept, "&")
 }
 
 func migrationOption(config *Config, key, value string) error {

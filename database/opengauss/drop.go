@@ -25,11 +25,34 @@ type foreignKey struct {
 }
 
 func quoteIdentifier(mode, name string) string {
-	quote := `"`
-	if mode == "B" {
-		quote = "`"
+	if mode != "B" {
+		return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 	}
-	return quote + strings.ReplaceAll(name, quote, quote+quote) + quote
+	if strings.Contains(name, "`") {
+		return quoteUnicodeIdentifier(name)
+	}
+	return "`" + name + "`"
+}
+
+// quoteUnicodeIdentifier renders a B-mode name containing a backtick. B-mode
+// backtick quoting cannot escape an embedded backtick, so use a Unicode
+// identifier with backslashes and double quotes escaped.
+func quoteUnicodeIdentifier(name string) string {
+	var b strings.Builder
+	b.Grow(len(name) + 5)
+	b.WriteString(`U&"`)
+	for i := 0; i < len(name); i++ {
+		switch name[i] {
+		case '\\':
+			b.WriteString(`\\`)
+		case '"':
+			b.WriteString(`""`)
+		default:
+			b.WriteByte(name[i])
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func quoteQualified(mode, schema, name string) string {

@@ -80,6 +80,22 @@ func TestParseURLDoesNotLeakCredentials(t *testing.T) {
 	}
 }
 
+func TestParseURLPreservesNativeQueryEncodingAndOrder(t *testing.T) {
+	native, config, err := parseURL("kingbase://u:p@localhost/app?search_path=my%20schema&application_name=my%20app&options=-c%20search_path%3Dapp&mode=oracle&compatibilityMode=pg&x-migrations-table=History")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if native.SearchPath != "my schema" || native.ApplicationName != "my app" || native.Options != "-c search_path=app" {
+		t.Fatalf("native query options changed: search_path=%q application_name=%q options=%q", native.SearchPath, native.ApplicationName, native.Options)
+	}
+	if native.CompatibilityMode != kb.ModePG {
+		t.Fatalf("last compatibility alias did not win: %v", native.CompatibilityMode)
+	}
+	if config.MigrationsTable != "History" {
+		t.Fatalf("migration config = %+v", config)
+	}
+}
+
 func TestParseURLReadWriteRoutingAllowed(t *testing.T) {
 	native, _, err := parseURL("kingbase://u:p@localhost/app?target_session_attrs=read-write")
 	if err != nil {

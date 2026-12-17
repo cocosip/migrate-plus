@@ -2,7 +2,7 @@
 
 Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-opengauss v0.3.0`](https://github.com/cocosip/go-opengauss).
+[`github.com/cocosip/go-opengauss v0.3.1`](https://github.com/cocosip/go-opengauss).
 The driver has been exercised against single-node openGauss 7.0.0 (build
 2397a86f) in PG, A, B, C and D modes with disposable schemas. That build is
 verification evidence, not a fixed-version requirement: the driver has no
@@ -29,7 +29,7 @@ dedicated schema first. `sql_compatibility` is fixed for the database, so target
 a database created with the desired mode. The native client's
 `compatibilityMode` / `compatibility_mode` DSN setting (for example
 `compatibilityMode=B`) may declare that mode for early validation by
-go-opengauss v0.3.0; it does not change the server. The migration driver always
+go-opengauss v0.3.1; it does not change the server. The migration driver always
 uses the server-reported mode and accepts only A, B, C, D and PG. Native TLS/`sslmode`,
 certificate, connection-timeout, service and application-name settings follow
 the client. URL-encode passwords and query values. The client also accepts
@@ -128,8 +128,10 @@ migrations execute whole files as one simple query and do not consume COPY
 streams.
 
 Generated SQL follows the compatibility mode: identifiers use double quotes in
-A, C, D and PG modes and backticks in B mode, with an embedded quote character
-doubled. This applies to the state table, its columns and Drop. Migration
+A, C, D and PG modes and backticks in B mode. A B-mode name containing a
+backtick is written as a `U&"..."` identifier because B-mode backtick quoting
+cannot escape one; embedded backslashes and double quotes are doubled inside
+that form. This applies to the state table, its columns and Drop. Migration
 scripts are executed unchanged and must use valid SQL for the target database
 mode. For example, B mode uses backticks for identifiers and `CONCAT` for string
 concatenation; `||` is logical OR there. The driver does not translate dialects
@@ -141,9 +143,10 @@ B mode, `dolphin.b_compatibility_mode` and `dolphin.sql_mode` settings, refreshe
 before each nonempty file; non-UTF8 client encodings and missing or invalid
 B-mode settings are rejected. It recognizes nested comments, double-quoted
 identifiers outside B mode, B-mode double-quoted strings honoring
-`escape_quotes`, backtick identifiers with doubled-backtick escaping, ordinary,
-escape and dollar strings (including escape-string continuation across newlines
-and line comments), and B-mode `#` line comments when
+`escape_quotes`, backtick identifiers, `U&"..."` identifiers for B-mode names
+containing backticks, ordinary, escape and dollar strings (including
+escape-string continuation across newlines and line comments), positional `$n`
+parameters, and B-mode `#` line comments when
 `dolphin.b_compatibility_mode=on`. OpenGauss 7.0.0 A mode does not implement
 Oracle `q'...'`/`nq'...'` alternative quoting; those forms are tokenized as
 identifiers and typed literals, not as quoted strings. The preflight is not a
@@ -243,6 +246,10 @@ matching and mismatching `compatibilityMode` declarations, state durability,
 locking, timeout disposal, dirty force/down, defensive rollback, Drop including
 domains, cross-schema dependencies, B-mode escaped double-quoted strings and
 `#` comments, hidden COPY rejection, and rejection of identity state columns.
+After the v0.3.1 upgrade, B-mode table and column names containing backtick,
+double-quote and backslash characters were also created, queried and dropped
+through `U&"..."` identifiers, and `PREPARE`/`EXECUTE` with `$1` was verified in
+all five modes.
 The `cmd/migrate-test` A, B, C, D and PG profiles each passed 247 cases with 0
 failures and 0 blocked cases; conditional capability entries remained skipped
 (28 for A, 20 for the other modes), so the runner still reports `complete=false`

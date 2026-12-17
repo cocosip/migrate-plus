@@ -76,7 +76,7 @@ func TestScriptPreflightQuotesIdentifiersByCompatibilityMode(t *testing.T) {
 	b := capabilities{mode: "B", standardStrings: true}
 	for _, script := range []string{
 		"CREATE TABLE `items` (`id` int); INSERT INTO `items` VALUES (1);",
-		"SELECT `odd``name` FROM `t`;",
+		"SELECT U&\"we`ird\" FROM `t`;",
 		"SELECT '`' AS literal; SELECT 1;",
 		"SELECT 1; -- trailing ` comment",
 		"SELECT 1; /* ` */ SELECT 2;",
@@ -100,6 +100,25 @@ func TestScriptPreflightQuotesIdentifiersByCompatibilityMode(t *testing.T) {
 	for _, mode := range []string{"A", "C", "D", "PG"} {
 		if err := validateScript("SELECT `items` FROM `t`;", capabilities{mode: mode, standardStrings: true}); err == nil {
 			t.Errorf("%s mode accepted backtick identifiers", mode)
+		}
+	}
+}
+
+func TestScriptPreflightAcceptsPositionalParameters(t *testing.T) {
+	for _, mode := range []string{"A", "B", "C", "D", "PG"} {
+		caps := capabilities{mode: mode, standardStrings: true}
+		for _, script := range []string{
+			"PREPARE p(int) AS SELECT $1;",
+			"SELECT $1 + $2, $10::text;",
+		} {
+			if err := validateScript(script, caps); err != nil {
+				t.Errorf("%s mode rejected positional parameter %q: %v", mode, script, err)
+			}
+		}
+		for _, script := range []string{"SELECT $tag$unclosed;", "SELECT $;"} {
+			if err := validateScript(script, caps); err == nil {
+				t.Errorf("%s mode accepted invalid dollar token %q", mode, script)
+			}
 		}
 	}
 }

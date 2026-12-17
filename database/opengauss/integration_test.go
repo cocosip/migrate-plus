@@ -44,10 +44,19 @@ func integrationQuotedIdentifiers(t *testing.T, raw string) {
 	table := quoteQualified(g.caps.mode, g.schema, "migrate_plus_quoted")
 	column := quoteIdentifier(g.caps.mode, "select")
 	script := "CREATE TABLE " + table + " (" + column + " BIGINT); INSERT INTO " + table + " (" + column + ") VALUES (1);"
+	var weirdTable string
+	if g.caps.mode == "B" {
+		weirdTable = quoteQualified(g.caps.mode, g.schema, "migrate_plus`\"\\")
+		weirdColumn := quoteIdentifier(g.caps.mode, "co`l\"\\")
+		script += " CREATE TABLE " + weirdTable + " (" + weirdColumn + " BIGINT); INSERT INTO " + weirdTable + " (" + weirdColumn + ") VALUES (1);"
+	}
 	if err := g.Run(strings.NewReader(script)); err != nil {
 		t.Fatal(err)
 	}
 	assertCount(t, g, table, 1)
+	if weirdTable != "" {
+		assertCount(t, g, weirdTable, 1)
+	}
 	if err := g.Drop(); err != nil {
 		t.Fatal(err)
 	}

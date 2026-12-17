@@ -30,9 +30,11 @@ server/proxy combinations.
 
 ## 2. Dependency
 
-`github.com/cocosip/go-oceanbase v0.4.1`, pinned with no local `replace`. It is a
+`github.com/cocosip/go-oceanbase v0.4.2`, pinned with no local `replace`. It is a
 pure-Go client speaking the native protocol, with native server metadata,
-`sql.Out` bindings for Oracle PL/SQL and negotiated multi-statements. It
+`sql.Out` bindings for Oracle PL/SQL and negotiated multi-statements. Version
+v0.4.2 bounds transaction `COMMIT` with the `BeginTx` context and a configurable
+`commitTimeout` (default 10 seconds).
 contains no lock logic; `DBMS_LOCK` and `GET_LOCK` are server features called
 through ordinary SQL. The client's own Oracle live report (OceanBase 4.4.2.2,
 direct connection) passed PL/SQL OUT binds, procedures, cancellation and XA but
@@ -65,8 +67,8 @@ driver. In MySQL mode, a nonzero `lower_case_table_names` lowercases the history
 table name; in Oracle mode the name is uppercased.
 
 The session is discarded on context cancellation, network failure, uncertain
-commit or a broken invariant. No lock or migration is replayed after a connection
-change. Native errors stay in `database.Error.OrigErr`.
+commit, a `COMMIT` timeout, or a broken invariant. No lock or migration is
+replayed after a connection change. Native errors stay in `database.Error.OrigErr`.
 
 ## 4. Locking
 
@@ -119,7 +121,10 @@ References:
 The history table has a non-null integral primary-key `version` and a `dirty`
 column constrained to 0 or 1; the DDL is mode-specific. State changes run in one
 transaction (delete, then insert) and preserve upstream `NilVersion` and dirty
-`-1` semantics. An unknown commit outcome discards the session. An existing
+`-1` semantics. An unknown commit outcome discards the session. `COMMIT` is
+bounded by the `BeginTx` context (including `StatementTimeout`
+cancellation) and native `commitTimeout`; a timeout after a send discards the
+session. An existing
 history table is accepted only as a permanent base table — MySQL mode checks
 `create_options` for `TEMPORARY`, Oracle mode checks `TEMPORARY='N'` with no
 `DURATION` — and its columns are validated with each mode's own metadata:

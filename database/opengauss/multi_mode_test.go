@@ -71,10 +71,25 @@ func TestBDropQuotesNamesAndConstraintsWithBackticks(t *testing.T) {
 	mock.ExpectQuery(`SELECT c.tableoid::bigint`).WithArgs(int64(42)).
 		WillReturnRows(foreignKeyRow(2606, 3, "child", "parent`fk"))
 	mock.ExpectQuery(`WITH RECURSIVE scoped`).WithArgs(int64(42)).WillReturnRows(emptyDependencies())
-	mock.ExpectExec(regexp.QuoteMeta("ALTER TABLE `app`.`child` DROP CONSTRAINT `parent``fk` RESTRICT")).WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(regexp.QuoteMeta("DROP TABLE `app`.`t``x` RESTRICT")).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta("ALTER TABLE `app`.`child` DROP CONSTRAINT U&\"parent`fk\" RESTRICT")).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta("DROP TABLE `app`.U&\"t`x\" RESTRICT")).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta("DROP TABLE `app`.`child` RESTRICT")).WillReturnResult(sqlmock.NewResult(0, 0))
 	if err := g.Drop(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBQuoteIdentifierUsesUnicodeFormForBackticks(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"simple", "`simple`"},
+		{"t`x", "U&\"t`x\""},
+		{"a`b\"c\\d", "U&\"a`b\"\"c\\\\d\""},
+	} {
+		if got := quoteIdentifier("B", tc.name); got != tc.want {
+			t.Errorf("quoteIdentifier(B, %q) = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := quoteIdentifier("PG", "t`x\"y"); got != "\"t`x\"\"y\"" {
+		t.Errorf("PG quoteIdentifier = %q", got)
 	}
 }

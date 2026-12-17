@@ -43,13 +43,13 @@ any claim beyond the tested server builds, modes and topologies.
 |---|---|
 | Repository | `cocosip/go-kingbase` (GitHub) |
 | Module / package | `github.com/cocosip/go-kingbase`, package `kingbase` (imported as `kb`) |
-| Pinned dependency | `v0.2.0`, revision `5bcfeb368659a07eb8abff853140154f27fd2cc1` |
+| Pinned dependency | `v0.2.1`, revision `3e9138f1070b57f1d64e80c22285976444a96e06` |
 | License | Apache-2.0, `NOTICE` copyright 2026 The go-kingbase Authors; see [third-party notices](../THIRD_PARTY_NOTICES.md) |
 | Go baseline | `go 1.26.0`, standard library only (no external module dependencies) |
 | Connector API | `kb.ParseConfig(dsn)` / `kb.NewConnector(cfg)` + `sql.OpenDB`; the native `kingbase` SQL driver registration is not used |
 | DSN grammar | URL (`kingbase://`, `postgres://`, `postgresql://`) and libpq key=value; our `Open` accepts only `kingbase://` |
 | TLS | `sslmode` defaults to `require`; explicit `disable` is required for plaintext; no fallback |
-| Compatibility mode | `compatibility_mode=auto|pg|oracle|mysql|sqlserver` declares client semantics and is verified by the client against server evidence; it never changes the server |
+| Compatibility mode | `compatibilityMode=auto|pg|oracle|mysql|sqlserver` (aliases such as `compatibility_mode`, `mode`, `database_mode`) declares client semantics and is verified by the client against server evidence; it never changes the server |
 | Server metadata | `ConnectionMetadata(*sql.Conn)` exposes configured/effective mode, verification and raw version diagnostics |
 | Errors | `*kb.Error` carries `Code`, `Severity`, `SeverityNonLocal` and protocol fields; `*kb.UncertainError` marks a sent command whose outcome is unknown |
 | Placeholders | `?` is rewritten to `$n` by the client in every mode; `sql.Out` and other client features exist but are not used by the migration driver |
@@ -71,11 +71,15 @@ as a Go module dependency rather than copied into this repository.
 | `drop.go` | Scoped catalog collection, dependency preflight, supported object cleanup |
 
 `parseURL` requires the `kingbase` scheme and no fragment/opaque part, parses
-query parameters, removes `x-migrations-table` and `x-statement-timeout`, and
-rejects duplicate or empty migration options, unknown `x-*` options, invalid
-tables, invalid timeout values and conflicting/native-invalid parameters. The
-remaining URL is passed to `kb.ParseConfig`; any native parse error is masked
-with a fixed message so URL passwords are not echoed. The resulting
+query parameters for validation, removes `x-migrations-table` and
+`x-statement-timeout` from the raw query without re-encoding or reordering the
+remaining segments, and rejects duplicate or empty migration options, unknown
+`x-*` options, invalid tables, invalid timeout values and
+conflicting/native-invalid parameters. Native options retain their original
+percent-encoding and alias order: `%20` stays a space, `+` stays a literal plus,
+and the last alias wins. The remaining URL is passed to `kb.ParseConfig`; any
+native parse error is masked with a fixed message so URL passwords are not
+echoed. The resulting
 `*kb.Config` must select the PG wire protocol and must not request read-only
 target routing. The client's default TLS policy (`require`) applies unless the
 URL explicitly sets `sslmode`. The client's `KINGBASE_*` environment fallback
@@ -90,7 +94,8 @@ pool open. A nil pool, invalid table name or negative timeout is rejected
 before a connection is reserved. `Config` exposes `MigrationsTable` (default
 `schema_migrations`, ASCII identifier, at most 63 bytes, case preserved and
 quoted) and `StatementTimeout` (context timeout for each operation, including
-whole files and individual lock attempts).
+whole files, individual lock attempts and the state `COMMIT` through the
+`BeginTx` context in v0.2.1).
 
 The driver reads server identity through ordinary SQL rather than calling
 `kb.ConnectionMetadata`, so `WithInstance` is not tied to the concrete
@@ -313,9 +318,12 @@ Inspected on 2026-12-16:
 
 - `go-kingbase` repository README, `docs/go-driver-usage.md`, `config.go`,
   `mode.go`, `identity.go`, `errors.go`, `connector.go`, `placeholders.go`,
-  `transaction.go` and `session.go` at `v0.2.0` (module path, Go baseline,
+  `transaction.go` and `session.go` at `v0.2.0` and `v0.2.1` (module path, Go baseline,
   dependency-free `go.mod`, API, DSN options, mode verification, error and
   batch behavior, Apache-2.0 license/NOTICE);
+- the v0.2.1 change binding transaction `COMMIT`/`ROLLBACK` to the
+  `BeginTx` context, plus live integration re-run in all four modes after the
+  upgrade;
 - the supplied KingbaseES deployment manual for the four-instance topology,
   modes, connection parameters and server-side limitations;
 - live probes on the supplied deployment confirming, in all four modes:

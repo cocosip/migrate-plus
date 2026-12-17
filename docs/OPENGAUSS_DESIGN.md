@@ -50,7 +50,7 @@ the upstream postgres driver.
 
 The dependency was upgraded on 2026-12-17 to the user-selected client
 [`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss),
-at `v0.3.0` (revision `f387e6a72447e42729d884f31873eec3dab80bf4`). It was
+upgraded from `v0.3.0` to `v0.3.1` (revision `faff7f2188e3a4378385f7c0e77434029f2eef7b`). It was
 switched on 2026-12-15 from the earlier lib/pq-based connector, which is no
 longer used.
 
@@ -58,25 +58,26 @@ longer used.
 |---|---|
 | Repository | `cocosip/go-opengauss` (github) |
 | Declared module | `github.com/cocosip/go-opengauss` |
-| Pinned dependency | `github.com/cocosip/go-opengauss v0.3.0` |
+| Pinned dependency | `github.com/cocosip/go-opengauss v0.3.1` |
 | Native package name | `opengauss` (imported as `opq`) |
 | Connector API | `NewConnector(dsn)` / `ParseDSN(dsn)` / `NewConnectorFromConfig(Config)` + `sql.OpenDB` |
 | URL parsing | `ParseDSN` accepts `postgres://`, `postgresql://`, `opengauss://` |
 | Compatibility declaration | `Config.CompatibilityMode` and DSN `compatibilityMode` / `compatibility_mode`: `auto` (default), `A`, `B`, `C`, `PG`, `D`; a concrete declaration is validated against the server when a physical connection opens |
-| Identifier quoting on the client | Exported `QuoteIdentifier` still emits standard double quotes; mode-aware quoting (`B` backticks, others double quotes) is internal to the client's CopyIn and Listener paths |
+| Identifier quoting on the client | Exported `QuoteIdentifier` still emits standard double quotes; mode-aware quoting (`B` backticks, `U&"..."` for B names containing a backtick, others double quotes) is internal to the client's CopyIn and Listener paths |
 | SQL driver registration | `opengauss` (not relied upon) |
 | Parameters | Positional `$1`, `$2`, ... |
 | Client baseline | `go.mod`: Go 1.26.0; native openGauss wire protocol 3.51 |
 | License | MIT (`Copyright (c) 2026 The go-opengauss Authors`) |
 
-The v0.3.0 client adds the compatibility-mode declaration and makes its own
-generated quoted COPY and Listener names follow the resolved mode. It is not a
-SQL dialect translator: `$n` placeholders remain unchanged in every mode and
+The v0.3.1 client uses a `U&"..."` identifier for a B-mode name containing a
+backtick because B-mode backtick syntax cannot escape one. It is not a SQL
+dialect translator: `$n` placeholders remain unchanged in every mode and
 ordinary SQL is passed through. Its recorded live acceptance covers openGauss
 7.0.0 in PG, A and B modes; C and D remain unverified in the client's own live
 suite. The migration driver does not rely on the client's static
 `QuoteIdentifier` for generated state or Drop SQL; it owns mode-aware quoting
-for all of its generated SQL. The migration driver separately verified C and D
+for all of its generated SQL, matching the client's `U&"..."` rule for B-mode
+names containing backticks. The migration driver separately verified C and D
 against openGauss 7.0.0 as recorded below.
 
 The client is pure Go with no external module dependencies: its `go.mod`
@@ -175,8 +176,9 @@ go-opengauss client contributes severity. Server-level errors are wrapped in ups
 ## 6. Version state and migration execution
 
 Generated identifiers use standard double quotes in A, C, D and PG modes and
-backticks in B mode, with an embedded quote character doubled. This applies to
-the state table, its `version` and `dirty` column identifiers, and all names
+backticks in B mode. A B-mode name containing a backtick uses a `U&"..."`
+identifier, with embedded backslashes and double quotes doubled. This applies
+to the state table, its `version` and `dirty` column identifiers, and all names
 used by Drop. Migration scripts themselves are executed unchanged; B mode
 requires its native SQL forms (for example backticks and `CONCAT`, because `||`
 is logical OR there). The driver does not translate scripts or emulate product
@@ -221,9 +223,9 @@ backslash commands, `DELIMITER`, `SOURCE`, `SPOOL`, `PROMPT`, standalone `/`,
 and unquoted procedural bodies (`DECLARE`/`BEGIN` blocks outside native
 quoting). It understands nested comments, double-quoted identifiers outside B
 mode, ordinary, escape and dollar-quoted strings, escape-string continuation
-across newlines and line comments, and B-mode backtick identifiers with
-doubled-backtick escaping, using the session's live
-`standard_conforming_strings`.
+across newlines and line comments, positional `$n` parameters, B-mode backtick
+identifiers, and `U&"..."` identifiers for B-mode names containing backticks,
+using the session's live `standard_conforming_strings`.
 
 B mode is lexically different: double quotes delimit strings, not identifiers.
 The preflight honors backslash escapes inside those strings only when the live
@@ -292,13 +294,15 @@ Real-server verification ran on 2026-12-17 against single-node openGauss 7.0.0
 database owner, TCP `sslmode=disable` and disposable schemas. Earlier PG and A
 runs on 2026-12-15 used TLS (`sslmode=require`). The integration command
 `go test -tags integration ./database/opengauss -run TestIntegration -count=1 -v`
-passed in all five modes, covering upstream conformance, mode-quoted native
+passed in all five modes (including after the v0.3.1 upgrade), covering upstream conformance, mode-quoted native
 scripts and identifiers, matching and mismatching `compatibilityMode`
 declarations, lock survival, durable state, defensive rollback, dirty
 force/down, timeout disposal, cross-schema dependency handling, catalog Drop
 including domains, native type round trips, B-mode escaped double-quoted
 strings and `#` comments, rejection of COPY hidden by those forms, and
-rejection of identity state columns. The standalone `cmd/migrate-test` A, B, C,
+rejection of identity state columns. B-mode table and column names containing
+backtick, double-quote and backslash characters were created, queried and
+dropped through the generated `U&"..."` identifiers. The standalone `cmd/migrate-test` A, B, C,
 D and PG profiles each passed 247 cases with 0 failures and 0 blocked cases;
 conditional capability entries remained skipped (28 for A, 20 for the other
 modes), so the runner reports `complete=false` and exits 1, as designed. The
@@ -310,20 +314,23 @@ exceptions.
 
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-12-15 and updated for the v0.3.0 upgrade on 2026-12-17:
+Inspected on 2026-12-15 and updated for the v0.3.0 and v0.3.1 upgrades on 2026-12-17:
 
-- go-opengauss repository README and source at `v0.2.0` and then `v0.3.0` (module path,
+- go-opengauss repository README and source at `v0.2.0`, `v0.3.0` and `v0.3.1` (module path,
   `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,
   `NewConnectorWithDialer`, `Config.CompatibilityMode`, `QuoteIdentifier`,
   `*opengauss.Error` shape, URL schemes and pure-Go dependency-free `go.mod`);
 - Go module proxy `/@v/list` and `/@v/v0.3.0.info` plus checksum database
-  lookup confirming default-toolchain resolution;
+  lookup for the earlier upgrade; v0.3.1 was fetched directly from the tagged
+  GitHub repository because the configured proxy did not yet index the tag;
 - openGauss server source: `src/gausskernel/storage/access/transam/xact.cpp`
   (`RequireTransactionChain` reports SQLSTATE `25P01` outside a transaction)
   and `src/common/backend/parser/scan.l` (`quotecontinue` retains escape mode).
 - live openGauss 7.0.0 probes for `dolphin.b_compatibility_mode`,
-  `dolphin.sql_mode`, B-mode double-quoted string escaping and `#` comments, and
-  for A-mode `q'...'`/`nq'...'` parsing.
+  `dolphin.sql_mode`, B-mode double-quoted string escaping and `#` comments,
+  A-mode `q'...'`/`nq'...'` parsing, B-mode `U&"..."` identifiers containing
+  backtick/quote/backslash characters, and `PREPARE`/`EXECUTE` with `$1` in all
+  five modes.
 
 Real-server evidence now covers SHA256 authentication, SAVEPOINT probe and
 idle-session ROLLBACK behavior in A, B, C, D and PG modes, standalone `pgxc_node`

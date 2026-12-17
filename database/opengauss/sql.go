@@ -85,10 +85,11 @@ func scriptToken(s string, i int, caps capabilities) (int, string, error) {
 		}
 		return quoteEnd(s, i, escaped)
 	case s[i] == '$':
-		if end, ok := dollarQuoteEnd(s, i); ok {
-			return end, "", nil
+		end, err := dollarTokenEnd(s, i)
+		if err != nil {
+			return 0, "", err
 		}
-		return 0, "", fmt.Errorf("opengauss: invalid or unterminated dollar quote")
+		return end, "", nil
 	case s[i] == '`':
 		if caps.mode != "B" {
 			return 0, "", fmt.Errorf("opengauss: backtick quoting requires B compatibility mode")
@@ -183,6 +184,20 @@ func dollarQuoteEnd(s string, start int) (int, bool) {
 		return end + 1 + closeAt + len(tag), true
 	}
 	return 0, false
+}
+
+func dollarTokenEnd(s string, start int) (int, error) {
+	if end, ok := dollarQuoteEnd(s, start); ok {
+		return end, nil
+	}
+	if start+1 < len(s) && s[start+1] >= '0' && s[start+1] <= '9' {
+		end := start + 2
+		for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+			end++
+		}
+		return end, nil
+	}
+	return 0, fmt.Errorf("opengauss: invalid or unterminated dollar quote")
 }
 
 func identifierByte(b byte) bool {

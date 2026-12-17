@@ -10,7 +10,7 @@ server metadata. Other builds and OBProxy paths remain unverified.
 See the [design](../../docs/OCEANBASE_DESIGN.md) for decisions and evidence.
 
 The package implements upstream `database.Driver` using
-`github.com/cocosip/go-oceanbase v0.4.1`. Consumers keep using
+`github.com/cocosip/go-oceanbase v0.4.2`. Consumers keep using
 `github.com/golang-migrate/migrate/v4` and import this package to register
 `oceanbase`. The Oracle, DM, GaussDB, openGauss and KingbaseES drivers remain
 separate packages.
@@ -40,6 +40,10 @@ also fail. The opener enables `allowMultiStatements=true`; explicitly disabling
 it is rejected. Database auto-creation and explicitly read-only routing are
 rejected. Configure native TLS, credentials and transport policies as appropriate
 through the native connector; this package does not add TLS defaults.
+The native `commitTimeout` option bounds the transaction `COMMIT` exchange
+(default 10 seconds in v0.4.2). State `COMMIT` is bounded by the `BeginTx`
+context, so a configured `StatementTimeout` also applies, and by native
+`commitTimeout`; whichever expires first discards the session on timeout.
 
 `WithInstance(*sql.DB, *Config)` requires a dedicated idle go-oceanbase pool,
 autocommit enabled, and `AllowMultiStatements=true`. It reserves a physical
