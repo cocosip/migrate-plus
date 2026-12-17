@@ -46,7 +46,7 @@ func TestScriptPreflightUsesEffectiveStringEscaping(t *testing.T) {
 }
 
 func TestScriptPreflightPreservesContinuedEscapeStrings(t *testing.T) {
-	for _, mode := range []string{"A", "PG"} {
+	for _, mode := range []string{"A", "B", "PG"} {
 		caps := capabilities{mode: mode, standardStrings: true}
 		for _, gap := range []string{"\n", "\r\n", " -- continuation\n", "\n -- continuation\n"} {
 			script := "SELECT E'prefix'" + gap + "'\\''; COPY t FROM STDIN; --';"
@@ -61,8 +61,40 @@ func TestScriptPreflightPreservesContinuedEscapeStrings(t *testing.T) {
 	}
 }
 
+func TestScriptPreflightQuotesIdentifiersByCompatibilityMode(t *testing.T) {
+	b := capabilities{mode: "B", standardStrings: true}
+	for _, script := range []string{
+		"CREATE TABLE `items` (`id` int); INSERT INTO `items` VALUES (1);",
+		"SELECT `odd``name` FROM `t`;",
+		"SELECT '`' AS literal; SELECT 1;",
+		"SELECT 1; -- trailing ` comment",
+		"SELECT 1; /* ` */ SELECT 2;",
+		"CREATE TABLE `x` AS SELECT '``; COPY hidden;';",
+	} {
+		if err := validateScript(script, b); err != nil {
+			t.Errorf("B mode rejected %q: %v", script, err)
+		}
+	}
+	for _, script := range []string{
+		"SELECT `unterminated",
+		"SELECT `x``;",
+		"COPY `items` FROM STDIN;",
+		"SELECT 1; COPY `items` TO STDOUT;",
+		"SELECT 1; /* comment */ COPY `items` FROM '/tmp/file';",
+	} {
+		if err := validateScript(script, b); err == nil {
+			t.Errorf("B mode accepted unsafe script %q", script)
+		}
+	}
+	for _, mode := range []string{"A", "C", "D", "PG"} {
+		if err := validateScript("SELECT `items` FROM `t`;", capabilities{mode: mode, standardStrings: true}); err == nil {
+			t.Errorf("%s mode accepted backtick identifiers", mode)
+		}
+	}
+}
+
 func FuzzScriptPreflight(f *testing.F) {
-	for _, script := range []string{"SELECT 1;", "COPY t FROM STDIN;", "DO $$ BEGIN NULL; END $$;", "/* nested /* */ */", "q'[quote]'"} {
+	for _, script := range []string{"SELECT 1;", "COPY t FROM STDIN;", "DO $$ BEGIN NULL; END $$;", "/* nested /* */ */", "q'[quote]'", "SELECT `x`;"} {
 		f.Add(script, true)
 	}
 	f.Fuzz(func(_ *testing.T, script string, standardStrings bool) {

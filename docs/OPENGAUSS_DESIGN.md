@@ -24,10 +24,12 @@ GaussDB driver's structure — one reserved session for migration SQL, state and
 locking, no reconnect after fatal errors, strict migration state, catalog-driven
 Drop without CASCADE — and changes only what the client or product requires.
 
-The initial implementation enables **A and PG compatibility modes with
-client_encoding UTF8** and valid UTF8 SQL files. B/C modes are rejected until
-their SQL framing is established. It checks `pgxc_node` when present and rejects
-coordinator topologies until cluster-wide lock scope has been established.
+The implementation enables **A, B, C, D and PG compatibility modes with
+client_encoding UTF8** and valid UTF8 SQL files. It rejects unknown modes. It
+checks `pgxc_node` when present and rejects coordinator topologies until
+cluster-wide lock scope has been established. Compatibility mode is a fixed
+property of each openGauss database; the same binary serves all supported modes
+through separate connections.
 
 The following are design defaults, not additional user requirements:
 
@@ -46,23 +48,36 @@ the upstream postgres driver.
 
 ## 2. Dependency findings and version policy
 
-The dependency was switched on 2026-12-15 to the user-selected client
+The dependency was upgraded on 2026-12-17 to the user-selected client
 [`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss),
-pinned at `v0.2.0` (revision `e5647bd19b60904b9cfb57fa4a1ac33f304a9d1c`). The
-earlier lib/pq-based connector dependency is no longer used.
+at `v0.3.0` (revision `f387e6a72447e42729d884f31873eec3dab80bf4`). It was
+switched on 2026-12-15 from the earlier lib/pq-based connector, which is no
+longer used.
 
 | Item | Source finding / design decision |
 |---|---|
 | Repository | `cocosip/go-opengauss` (github) |
 | Declared module | `github.com/cocosip/go-opengauss` |
-| Pinned dependency | `github.com/cocosip/go-opengauss v0.2.0` |
+| Pinned dependency | `github.com/cocosip/go-opengauss v0.3.0` |
 | Native package name | `opengauss` (imported as `opq`) |
 | Connector API | `NewConnector(dsn)` / `ParseDSN(dsn)` / `NewConnectorFromConfig(Config)` + `sql.OpenDB` |
 | URL parsing | `ParseDSN` accepts `postgres://`, `postgresql://`, `opengauss://` |
+| Compatibility declaration | `Config.CompatibilityMode` and DSN `compatibilityMode` / `compatibility_mode`: `auto` (default), `A`, `B`, `C`, `PG`, `D`; a concrete declaration is validated against the server when a physical connection opens |
+| Identifier quoting on the client | Exported `QuoteIdentifier` still emits standard double quotes; mode-aware quoting (`B` backticks, others double quotes) is internal to the client's CopyIn and Listener paths |
 | SQL driver registration | `opengauss` (not relied upon) |
 | Parameters | Positional `$1`, `$2`, ... |
 | Client baseline | `go.mod`: Go 1.26.0; native openGauss wire protocol 3.51 |
 | License | MIT (`Copyright (c) 2026 The go-opengauss Authors`) |
+
+The v0.3.0 client adds the compatibility-mode declaration and makes its own
+generated quoted COPY and Listener names follow the resolved mode. It is not a
+SQL dialect translator: `$n` placeholders remain unchanged in every mode and
+ordinary SQL is passed through. Its recorded live acceptance covers openGauss
+7.0.0 in PG, A and B modes; C and D remain unverified in the client's own live
+suite. The migration driver does not rely on the client's static
+`QuoteIdentifier` for generated state or Drop SQL; it owns mode-aware quoting
+for all of its generated SQL. The migration driver separately verified C and D
+against openGauss 7.0.0 as recorded below.
 
 The client is pure Go with no external module dependencies: its `go.mod`
 contains only the module path and Go 1.26.0 directive. It implements openGauss
@@ -85,7 +100,7 @@ Initialization runs one metadata round trip resolving `pg_catalog.version()`,
   banner is rejected with a pointer to the GaussDB driver; a PostgreSQL banner
   with a pointer to the upstream postgres driver;
 - a non-system target schema (`pg_*`, `information_schema` rejected);
-- A or PG `sql_compatibility` and UTF8 `client_encoding` for the SQL preflight;
+- A, B or PG `sql_compatibility` and UTF8 `client_encoding` for the SQL preflight;
 - a writable session (`transaction_read_only` off);
 - the migrations table within the server identifier limit;
 - a resolvable `pg_namespace` OID for the target schema;
@@ -106,6 +121,15 @@ database aliases, read-only `target_session_attrs` and non-off
 `opq.ParseDSN`, and the resulting `*opq.Config` to `NewConnectorFromConfig` +
 `sql.OpenDB`. Native parse errors are masked so URL passwords never leak into
 error text.
+
+The native client options `compatibilityMode` and `compatibility_mode` pass
+through `parseURL` to `opq.ParseDSN`; a concrete declaration is validated by
+go-opengauss when the connection opens. The option declares the fixed database
+mode and never changes the server. The migration driver does not add another
+mode option to `Config`: it reads the server-reported `sql_compatibility` during
+initialization and before each nonempty file, and uses that observed mode for
+its own generated SQL. `WithInstance` therefore has the same behavior without
+requiring a mode declaration from its caller.
 
 `WithInstance(*sql.DB, *Config)` accepts any pool whose connections speak the
 openGauss wire protocol, including pools built from multi-host DSNs by the
@@ -145,9 +169,18 @@ go-opengauss client contributes severity. Server-level errors are wrapped in ups
 
 ## 6. Version state and migration execution
 
+Generated identifiers use standard double quotes in A, C, D and PG modes and
+backticks in B mode, with an embedded quote character doubled. This applies to
+the state table, its `version` and `dirty` column identifiers, and all names
+used by Drop. Migration scripts themselves are executed unchanged; B mode
+requires its native SQL forms (for example backticks and `CONCAT`, because `||`
+is logical OR there). The driver does not translate scripts or emulate product
+semantics.
+
 The state table is created under the migration lock as
-`CREATE TABLE <schema>.<table> ("version" BIGINT NOT NULL PRIMARY KEY, "dirty"
-SMALLINT NOT NULL CHECK ("dirty" IN (0, 1)))`. An existing relation must be an
+`CREATE TABLE <mode-quoted schema>.<mode-quoted table> (<mode-quoted version>
+BIGINT NOT NULL PRIMARY KEY, <mode-quoted dirty> SMALLINT NOT NULL CHECK
+(<mode-quoted dirty> IN (0, 1)))`. An existing relation must be a
 permanent ordinary table (`relkind 'r'`, `relpersistence 'p'`); unlogged and
 temporary tables are rejected. Its `version`/`dirty` columns are validated by
 catalog type OIDs (BIGINT primary version, non-null integer dirty). `Version`
@@ -181,9 +214,12 @@ backslash commands, `DELIMITER`, `SOURCE`, `SPOOL`, `PROMPT`, standalone `/`,
 and unquoted procedural bodies (`DECLARE`/`BEGIN` blocks outside native
 quoting). It understands nested comments, quoted identifiers, ordinary, escape
 and dollar-quoted strings, escape-string continuation across newlines and line
-comments, and A-mode `q'...'` alternative quotes, using the
-session's live `standard_conforming_strings`. A fuzz target covers the
-tokenizer.
+comments, A-mode `q'...'` alternative quotes, and B-mode backtick identifiers
+with doubled-backtick escaping, using the session's live
+`standard_conforming_strings`. Backticks remain rejected in A, C, D and PG
+modes. A fuzz target covers the tokenizer. C and D use the standard
+double-quote and string framing above; real-server tests verified that framing
+and their C/D-specific SQL behavior through native SQL execution.
 
 Protocol tests exercise the go-opengauss client against an in-memory wire backend,
 covering idle, open and aborted transaction cleanup and subsequent session reuse.
@@ -197,7 +233,8 @@ and advisory-unlock calls.
 
 Drop removes supported tables, views/materialized views, sequences, native
 functions/procedures and user-defined types/domains in the original schema,
-including the state table. Catalog collection is identical in shape to the
+including the state table, using mode-appropriate identifier quoting. Catalog
+collection is identical in shape to the
 GaussDB driver: `pg_class` relations (extension-owned and index/toast/composite
 relations excluded), `pg_proc` routines with identity arguments, `pg_type`
 types and domains; `pg_constraint` foreign keys dropped first; a recursive
@@ -207,7 +244,8 @@ dependencies before any DDL runs. Only native `RESTRICT` is used, never
 `CASCADE`. Materialized views force a catalog re-list after their removal.
 openGauss 7 reports global-cache sequences as relkind `z`/`Z`; these and
 `S`/`L` are dropped as sequences. Domains are removed with `DROP TYPE` because
-openGauss rejects `DROP DOMAIN` with SQLSTATE `0A000`.
+openGauss rejects `DROP DOMAIN` with SQLSTATE `0A000`; this was exercised in A,
+B and PG modes.
 Concurrent catalog changes or a later permission/DDL error can leave partial
 cleanup.
 
@@ -216,47 +254,56 @@ cleanup.
 Delivered with this design:
 
 - `database/opengauss/` package: `opengauss.go`, `config.go`, `sql.go`,
-  `drop.go`, `README.md`, unit tests (`opengauss_test.go`, `config_test.go`,
+  `drop.go`, `README.md`, unit tests (`opengauss_test.go`, `multi_mode_test.go`, `config_test.go`,
   `sql_test.go` with fuzzing, `drop_test.go`, `lock_test.go`,
   `regression_test.go`, `protocol_test.go`) and env-gated `integration_test.go`;
 - `go.mod`/`go.sum` with the pinned client and `go mod tidy`;
 - CLI composition: blank import and doc comment in `cmd/migrate-plus/main.go`,
   registry and composed-help tests in `cmd/migrate-plus/main_test.go`;
 - documentation: this design, the package README, root `README.md`,
-  `docs/DESIGN.md`, `THIRD_PARTY_NOTICES.md`, and the GaussDB documents'
-  openGauss scope statements updated to point here;
+  `docs/DESIGN.md`, `docs/MIGRATION_TEST_COVERAGE.md`,
+  `docs/MIGRATION_TESTING.md`, `THIRD_PARTY_NOTICES.md`, and the GaussDB
+  documents' openGauss scope statements updated to point here;
 - repository checks: `go build ./...`, `go test ./... -count=1`,
   `golangci-lint run ./...`, `git diff --check`, and a `CGO_ENABLED=0` build,
   all with the repository-local caches.
 
-Real-server verification ran on 2026-12-15 against single-node openGauss 7.0.0
-(build 2397a86f) in PG and A modes with a non-administrator database owner,
-SHA256 authentication, TLS (`sslmode=require`) and disposable schemas. Both
+Real-server verification ran on 2026-12-17 against single-node openGauss 7.0.0
+(build 2397a86f) in PG, A, B, C and D mode databases with a non-administrator
+database owner, TCP `sslmode=disable` and disposable schemas. Earlier PG and A
+runs on 2026-12-15 used TLS (`sslmode=require`). The integration command
 `go test -tags integration ./database/opengauss -run TestIntegration -count=1 -v`
-and the standalone `cmd/migrate-test` openGauss PG/A profiles passed their
-executed cases with no failures or blocked cases; the runner's pre-existing
-skipped capability entries keep `complete=false` and exit code 1. Verification
-covered upstream conformance, lock survival, durable state, defensive rollback,
-dirty force/down, timeout disposal, cross-schema dependency handling, catalog
-Drop behavior and native type round trips.
+passed in all five modes, covering upstream conformance, mode-quoted native
+scripts and identifiers, matching and mismatching `compatibilityMode`
+declarations, lock survival, durable state, defensive rollback, dirty
+force/down, timeout disposal, cross-schema dependency handling, catalog Drop
+including domains, and native type round trips. The standalone
+`cmd/migrate-test` B, C and D profiles each passed 247 cases with 0 failures and
+0 blocked cases; 20 conditional capability entries remained skipped, so the
+runner reports `complete=false` and exits 1, as it does for the other openGauss
+profiles. The acceptance fixtures use B-mode semantics where they differ from
+A/PG (`||` is logical OR, `CHAR(4)` is not padded, `TIMESTAMP` metadata reports
+with time zone); these are test expectations, not driver translations. C and D
+passed the PG-style fixtures and type assertions without mode-specific
+exceptions.
 
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-12-15:
+Inspected on 2026-12-15 and updated for the v0.3.0 upgrade on 2026-12-17:
 
-- go-opengauss repository README and source at `v0.2.0` (module path,
+- go-opengauss repository README and source at `v0.2.0` and then `v0.3.0` (module path,
   `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,
-  `NewConnectorWithDialer`, `QuoteIdentifier`, `*opengauss.Error` shape,
-  URL schemes and pure-Go dependency-free `go.mod`);
-- Go module proxy `/@v/list` and `/@v/v0.2.0.info` plus checksum database
+  `NewConnectorWithDialer`, `Config.CompatibilityMode`, `QuoteIdentifier`,
+  `*opengauss.Error` shape, URL schemes and pure-Go dependency-free `go.mod`);
+- Go module proxy `/@v/list` and `/@v/v0.3.0.info` plus checksum database
   lookup confirming default-toolchain resolution;
 - openGauss server source: `src/gausskernel/storage/access/transam/xact.cpp`
   (`RequireTransactionChain` reports SQLSTATE `25P01` outside a transaction)
   and `src/common/backend/parser/scan.l` (`quotecontinue` retains escape mode).
 
 Real-server evidence now covers SHA256 authentication, SAVEPOINT probe and
-idle-session ROLLBACK behavior in A and PG modes, standalone `pgxc_node`
+idle-session ROLLBACK behavior in A, B, C, D and PG modes, standalone `pgxc_node`
 behavior, materialized views, openGauss 7 sequence relkinds `z`/`Z`, and domain
 Drop via `DROP TYPE` on openGauss 7.0.0 build 2397a86f. SM3 authentication,
-distributed locking, failover, other server builds and B/C-mode SQL framing
-(rejected by design for now) remain unverified.
+distributed locking, failover, other server builds and TLS during the
+five-mode run remain unverified.

@@ -19,8 +19,8 @@ github.com/cocosip/go-kingbase v0.2.0 h1:WRdpan47lzC1WOeVs2V15Zp9abReaW6id33gA1h
 github.com/cocosip/go-kingbase v0.2.0/go.mod h1:aMr+lGls1bBZM92x6C+f4ysyR0zE4zO03RBSPMFTxYE=
 github.com/cocosip/go-oceanbase v0.4.1 h1:dsa4GZcdk9NGx83qZHNWNX5Tj/m1Lmy06AEgsslf17U=
 github.com/cocosip/go-oceanbase v0.4.1/go.mod h1:wJAIhQ6tekcXtMQPLBZJu9h7KusNK+xcWREqDr/3TJ0=
-github.com/cocosip/go-opengauss v0.2.0 h1:v4tq5/5Y5v6Lf2qR6WbE6fdgMfF92JOkKL4hf7DPxcw=
-github.com/cocosip/go-opengauss v0.2.0/go.mod h1:KdjbyyIXNCZtSbf0lEIfnWO7BvgCuhcI5UUHumlOVy4=
+github.com/cocosip/go-opengauss v0.3.0 h1:lkbrax0RTMtmDwIdIImJnx+L4qc/2XK5yLbWRZuRu5Q=
+github.com/cocosip/go-opengauss v0.3.0/go.mod h1:KdjbyyIXNCZtSbf0lEIfnWO7BvgCuhcI5UUHumlOVy4=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
@@ -74,8 +74,8 @@ github.com/tjfoc/gmsm v1.4.1/go.mod h1:j4INPkHWMrhJb38G+J6W4Tw0AbuN8Thu3PbdVYhVc
 golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
 golang.org/x/crypto v0.0.0-20200622213623-75b288015ac9/go.mod h1:LzIPMQfyMNhhGPhUkYOs5KpL4U8rLKemX1yGLhDgUto=
 golang.org/x/crypto v0.0.0-20201012173705-84dcc777aaee/go.mod h1:LzIPMQfyMNhhGPhUkYOs5KpL4U8rLKemX1yGLhDgUto=
-golang.org/x/crypto v0.61.0 h1:+NM0C+V6ik1W6g+IfnOCluS/oMe9xRcsUPWL5QRmLqU=
-golang.org/x/crypto v0.61.0/go.mod h1:TGXmdml0XUWQoOrnHpTCpkjJrNiVRC+uPNmK7V7E5Zs=
+golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
+golang.org/x/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg=
 golang.org/x/exp v0.0.0-20190121172915-509febef88a4/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
 golang.org/x/lint v0.0.0-20181026193005-c67002cb31c3/go.mod h1:UVdnD1Gm6xHRNCYTkRU2/jEulfH38KcIWyp/GAMgvoE=
 golang.org/x/lint v0.0.0-20190227174305-5b3e6a55c961/go.mod h1:wehouNa3lNwaWXcvxsM5YxQ5yQlVC4a0KAMCusXpPoU=

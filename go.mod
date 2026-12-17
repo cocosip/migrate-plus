@@ -8,7 +8,7 @@ require (
 	github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1
 	github.com/cocosip/go-kingbase v0.2.0
 	github.com/cocosip/go-oceanbase v0.4.1
-	github.com/cocosip/go-opengauss v0.2.0
+	github.com/cocosip/go-opengauss v0.3.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/sijms/go-ora/v2 v2.9.0
 )
@@ -23,7 +23,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/tjfoc/gmsm v1.4.1 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

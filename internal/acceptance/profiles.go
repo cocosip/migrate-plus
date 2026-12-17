@@ -14,7 +14,7 @@ func profiles() []profile {
 		{driverOracle, driverOracle, driverOracle},
 		{driverDM, modeNative, driverDM}, {driverDM, driverOracle, driverDM}, {driverDM, modeMySQL, driverDM}, {driverDM, modePG, driverDM},
 		{driverGaussDB, modeA, modePG}, {driverGaussDB, modePG, modePG},
-		{driverOpenGauss, modeA, modePG}, {driverOpenGauss, modePG, modePG},
+		{driverOpenGauss, modeA, modePG}, {driverOpenGauss, modeB, modePG}, {driverOpenGauss, modeC, modePG}, {driverOpenGauss, modeD, modePG}, {driverOpenGauss, modePG, modePG},
 		{driverOceanBase, modeMySQL, modeMySQL}, {driverOceanBase, driverOracle, driverOracle},
 		{driverKingbase, modePG, modePG}, {driverKingbase, driverOracle, driverOracle},
 		{driverKingbase, modeMySQL, modeMySQL}, {driverKingbase, modeSQLServer, modeSQLServer},

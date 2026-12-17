@@ -34,8 +34,10 @@ func scriptCapabilities(mode, standard, encoding string) (capabilities, error) {
 		return capabilities{}, fmt.Errorf("opengauss: SQL preflight requires client_encoding UTF8")
 	}
 	mode = strings.ToUpper(mode)
-	if mode != "A" && mode != "PG" {
-		return capabilities{}, fmt.Errorf("opengauss: unsupported sql_compatibility %q; native A and PG SQL framing is supported", mode)
+	switch mode {
+	case "A", "B", "C", "D", "PG":
+	default:
+		return capabilities{}, fmt.Errorf("opengauss: unsupported sql_compatibility %q; supported modes are A, B, C, D and PG", mode)
 	}
 	if standard != "on" && standard != settingOff {
 		return capabilities{}, fmt.Errorf("opengauss: unknown string escaping setting")

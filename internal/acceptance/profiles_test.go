@@ -11,8 +11,8 @@ import (
 
 func TestProfileFixturesAndTypeAssertions(t *testing.T) {
 	all := profiles()
-	if len(all) != 15 {
-		t.Fatalf("profiles = %d, want 15", len(all))
+	if len(all) != 18 {
+		t.Fatalf("profiles = %d, want 18", len(all))
 	}
 	seen := map[string]bool{}
 	for _, p := range all {
@@ -125,6 +125,31 @@ func TestDMCompatibilityModesSelectDistinctNativeSQL(t *testing.T) {
 	}
 	if emptyText(oracle) == emptyText(pg) {
 		t.Fatal("DM Oracle empty-string semantics were merged with PG mode")
+	}
+}
+
+func TestOpenGaussBTypeExpectationsUseNativeSemantics(t *testing.T) {
+	p, err := profileFor(driverOpenGauss, modeB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]typeCase{}
+	for _, c := range p.Types {
+		byID[c.ID] = c
+	}
+	if c := byID["text.char-padding"]; c.Expected != "x-unpadded" || !strings.Contains(c.Query, "LENGTH(v)=1") {
+		t.Errorf("B CHAR expectation = %+v", c)
+	}
+	for _, id := range []string{"text.backslash", "text.backslash.null"} {
+		if c := byID[id]; !strings.Contains(c.Query+c.Insert+c.Update, "CONCAT(CHR(92)") {
+			t.Errorf("B %s must not use || for string concatenation: %+v", id, c)
+		}
+	}
+	if c := byID["structured.composite"]; !strings.Contains(c.Query, "CONCAT(CAST((v).n AS TEXT)") {
+		t.Errorf("B composite read = %q", c.Query)
+	}
+	if c := byID["temporal.timestamp"]; len(c.MetadataTypes) != 1 || c.MetadataTypes[0] != "timestamp with time zone" {
+		t.Errorf("B TIMESTAMP metadata aliases = %v", c.MetadataTypes)
 	}
 }
 

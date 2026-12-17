@@ -2,20 +2,20 @@
 
 Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-opengauss v0.2.0`](https://github.com/cocosip/go-opengauss).
+[`github.com/cocosip/go-opengauss v0.3.0`](https://github.com/cocosip/go-opengauss).
 The driver has been exercised against single-node openGauss 7.0.0 (build
-2397a86f) in PG and A modes over TLS. That build is verification evidence, not
-a fixed-version requirement: the driver has no build-number gate and selects
-behavior from the negotiated mode and session settings. Other builds and
-topologies remain unverified. See the
+2397a86f) in PG, A, B, C and D modes with disposable schemas. That build is
+verification evidence, not a fixed-version requirement: the driver has no
+build-number gate and selects behavior from the negotiated mode and session
+settings. Other builds and topologies remain unverified. See the
 [design and evidence](../../docs/OPENGAUSS_DESIGN.md).
 
-The initial implementation accepts native A and PG compatibility modes and a
-writable UTF8 client session without distributed coordinators. It rejects other
-modes and coordinator topologies because their SQL framing and cluster-wide
-lock scope have not been established. B/C compatibility modes, plain PostgreSQL
-and Huawei GaussDB are outside this driver's scope: GaussDB has its own
-[GaussDB driver](../gaussdb/README.md), and PostgreSQL is served upstream.
+The driver accepts native A, B, C, D and PG compatibility modes and a writable
+UTF8 client session without distributed coordinators. It rejects unknown modes
+and coordinator topologies because their SQL framing and cluster-wide lock scope
+have not been established. Plain PostgreSQL and Huawei GaussDB are outside this
+driver's scope: GaussDB has its own [GaussDB driver](../gaussdb/README.md), and
+PostgreSQL is served upstream.
 
 ## URL and CLI
 
@@ -25,10 +25,16 @@ migrate-plus -path ./migrations -database 'opengauss://user:password@localhost:5
 
 The database path and `search_path` select different things: the path identifies
 the database; `current_schema()` resolves the migration schema. Create a
-dedicated schema first. Native TLS/`sslmode`, certificate, connection-timeout,
-service and application-name settings follow the client. URL-encode passwords
-and query values. The client also accepts comma-separated primary/standby
-`host:port` pairs in the authority and selects a writable primary.
+dedicated schema first. `sql_compatibility` is fixed for the database, so target
+a database created with the desired mode. The native client's
+`compatibilityMode` / `compatibility_mode` DSN setting (for example
+`compatibilityMode=B`) may declare that mode for early validation by
+go-opengauss v0.3.0; it does not change the server. The migration driver always
+uses the server-reported mode and accepts only A, B, C, D and PG. Native TLS/`sslmode`,
+certificate, connection-timeout, service and application-name settings follow
+the client. URL-encode passwords and query values. The client also accepts
+comma-separated primary/standby `host:port` pairs in the authority and selects a
+writable primary.
 
 | Migration parameter | Meaning |
 |---|---|
@@ -39,7 +45,7 @@ Migration options are removed before native parsing. Unknown `x-*`, duplicate
 query parameters, empty migration values, fragments, conflicting database
 aliases and read-only routing are rejected. Initialization verifies the server
 banner identifies openGauss, the session is writable, and the compatibility
-mode is A or PG.
+mode is A, B, C, D or PG.
 
 The distributed CLI compiles in this driver. A custom CLI or application must
 import it explicitly; Go drivers are selected at build time.
@@ -121,19 +127,30 @@ All top-level COPY commands, including server-file COPY, are rejected:
 migrations execute whole files as one simple query and do not consume COPY
 streams.
 
+Generated SQL follows the compatibility mode: identifiers use double quotes in
+A, C, D and PG modes and backticks in B mode, with an embedded quote character
+doubled. This applies to the state table, its columns and Drop. Migration
+scripts are executed unchanged and must use valid SQL for the target database
+mode. For example, B mode uses backticks for identifiers and `CONCAT` for string
+concatenation; `||` is logical OR there. The driver does not translate dialects
+or change server semantics.
+
 SQL files must contain valid UTF8. The limited lexical preflight uses the session's
 actual compatibility, `standard_conforming_strings` and `client_encoding` settings,
 refreshed before each nonempty file; non-UTF8 client encodings are rejected.
-It recognizes nested comments, quoted identifiers, ordinary/escape/dollar
-strings (including escape-string continuation across newlines and line comments)
-and A-mode alternative quotes. It is not a complete SQL validator.
+It recognizes nested comments, double-quoted identifiers, B-mode backtick
+identifiers with doubled-backtick escaping, ordinary/escape/dollar strings
+(including escape-string continuation across newlines and line comments) and
+A-mode alternative quotes. It is not a complete SQL validator.
 Configure lexical settings before migration; scripts must not change their
 meaning while a file is being parsed. Avoid changing authentication, routing,
 database or lock ownership, including `DISCARD ALL` and advisory-unlock calls.
 
 The driver binds state and lock identity to the original database, schema and
-table. User changes to `search_path` do not move the state table. The client
-exposes no transaction-status API. After successful execution, Run probes with
+table. User changes to `search_path` do not move the state table. The state
+table and its `version`/`dirty` columns are generated with mode-appropriate
+identifier quoting. The client exposes no transaction-status API. After
+successful execution, Run probes with
 `SAVEPOINT`: success means the file left a transaction open, while SQLSTATE
 `25P01` means no transaction is active. Other probe errors fail the migration.
 When the session is not confirmed idle — a failed script, an open transaction
@@ -180,12 +197,14 @@ schemas or share migration pools with application traffic.
 
 Drop removes supported tables, views/materialized views, sequences, native
 functions/procedures and user-defined types/domains in the original schema,
-including the state table. It preflights catalog dependencies and rejects
-external dependents, external owned objects, extension ownership, unsupported
-objects and unresolved cycles before DDL. Local foreign keys are removed first;
-other objects are ordered by dependency. Native RESTRICT is used without
-CASCADE. Concurrent catalog changes or a later permission/DDL error can leave
-partial cleanup. Close and reopen after Drop. Never run it on a shared schema.
+including the state table, using mode-appropriate identifier quoting. It
+preflights catalog dependencies and rejects external dependents, external owned
+objects, extension ownership, unsupported objects and unresolved cycles before
+DDL. Local foreign keys are removed first; other objects are ordered by
+dependency. Native RESTRICT is used without CASCADE. Domains are removed with
+`DROP TYPE` in A, B, C, D and PG modes. Concurrent catalog changes or a later
+permission/DDL error can leave partial cleanup. Close and reopen after Drop.
+Never run it on a shared schema.
 
 ## Integration tests
 
@@ -203,11 +222,22 @@ transaction cleanup, dirty force/down recovery, timeout disposal and dependency
 Drop. Set `MIGRATE_PLUS_OPENGAUSS_TEST_OTHER_URL` to a second disposable schema
 in the same database for cross-schema dependency checks; the account needs
 sufficient privileges in both schemas. Tests must not run concurrently on
-those schemas.
+those schemas. Each compatibility mode is a database-level property, so run
+the suite once per mode against separate disposable databases. Optionally set
+`MIGRATE_PLUS_OPENGAUSS_TEST_MODE=A|B|PG` to fail if the connected server mode
+differs from the expected mode.
 
-Record exact server build, mode and topology when running these tests. They
-have been run in this repository against single-node openGauss 7.0.0 (build
-2397a86f) in PG and A modes, using SHA256 authentication and TLS
-(`sslmode=require`), including the standalone `cmd/migrate-test` regression
-runner. SM3 authentication, distributed locking, failover and other
-compatibility modes remain unverified and are not enabled.
+Record exact server build, mode, topology and TLS settings when running these
+tests. On 2026-12-17 the suite passed against single-node openGauss 7.0.0
+(build 2397a86f) in PG, A, B, C and D mode databases over TCP with
+`sslmode=disable`, a non-administrator database owner and disposable schemas.
+It covered the upstream conformance suite, mode-quoted scripts and identifiers,
+matching and mismatching `compatibilityMode` declarations, state durability,
+locking, timeout disposal, dirty force/down, defensive rollback, Drop including
+domains, and cross-schema dependencies. The `cmd/migrate-test` B, C and D
+profiles each passed 247 cases with 0 failures and 0 blocked cases; 20
+conditional capability entries remained skipped, so the runner still reports
+`complete=false` and exits 1, as it does for other openGauss profiles. Earlier
+PG and A runs used TLS with `sslmode=require`; the five-mode run recorded here
+used `sslmode=disable`. SM3 authentication, distributed locking, failover and
+other server builds remain unverified.

@@ -355,6 +355,8 @@ func (g *OpenGauss) SetVersion(version int, dirty bool) (err error) {
 	}
 	ctx, cancel := g.operationContext()
 	defer cancel()
+	versionColumn := quoteIdentifier(g.caps.mode, "version")
+	dirtyColumn := quoteIdentifier(g.caps.mode, "dirty")
 	query := `DELETE FROM ` + g.versionTable()
 	defer func() { err = g.operationError(ctx, query, err) }()
 	tx, releaseTx, err := g.beginSetVersion(ctx)
@@ -377,7 +379,7 @@ func (g *OpenGauss) SetVersion(version int, dirty bool) (err error) {
 		if dirty {
 			value = 1
 		}
-		query = `INSERT INTO ` + g.versionTable() + ` ("version", "dirty") VALUES ($1, $2)`
+		query = `INSERT INTO ` + g.versionTable() + ` (` + versionColumn + `, ` + dirtyColumn + `) VALUES ($1, $2)`
 		if _, err := tx.ExecContext(ctx, query, version, value); err != nil {
 			return err
 		}
@@ -417,7 +419,9 @@ func (g *OpenGauss) Version() (version int, dirty bool, err error) {
 	if err := g.usable(); err != nil {
 		return version, false, err
 	}
-	err = g.query(`SELECT "version", "dirty" FROM `+g.versionTable(), func(rows *sql.Rows) error {
+	versionColumn := quoteIdentifier(g.caps.mode, "version")
+	dirtyColumn := quoteIdentifier(g.caps.mode, "dirty")
+	err = g.query(`SELECT `+versionColumn+`, `+dirtyColumn+` FROM `+g.versionTable(), func(rows *sql.Rows) error {
 		if !rows.Next() {
 			return nil
 		}
@@ -452,7 +456,9 @@ func (g *OpenGauss) ensureVersionTable() (err error) {
 		return err
 	}
 	if kind == "" {
-		if err := g.exec(`CREATE TABLE ` + g.versionTable() + ` ("version" BIGINT NOT NULL PRIMARY KEY, "dirty" SMALLINT NOT NULL CHECK ("dirty" IN (0, 1)))`); err != nil {
+		versionColumn := quoteIdentifier(g.caps.mode, "version")
+		dirtyColumn := quoteIdentifier(g.caps.mode, "dirty")
+		if err := g.exec(`CREATE TABLE ` + g.versionTable() + ` (` + versionColumn + ` BIGINT NOT NULL PRIMARY KEY, ` + dirtyColumn + ` SMALLINT NOT NULL CHECK (` + dirtyColumn + ` IN (0, 1)))`); err != nil {
 			return err
 		}
 	} else if kind != "r" || persistence != "p" {
@@ -495,7 +501,7 @@ func validateVersionColumns(rows *sql.Rows) error {
 }
 
 func (g *OpenGauss) versionTable() string {
-	return quoteQualified(g.schema, g.config.MigrationsTable)
+	return quoteQualified(g.caps.mode, g.schema, g.config.MigrationsTable)
 }
 
 func (g *OpenGauss) usable() error {

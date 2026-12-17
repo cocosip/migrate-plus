@@ -68,8 +68,12 @@ func expectMetadata(mock sqlmock.Sqlmock, mode string, coordinators int) {
 func versionRows() *sqlmock.Rows { return sqlmock.NewRows([]string{"version", "dirty"}) }
 
 func expectScriptSettings(mock sqlmock.Sqlmock) {
+	expectScriptSettingsForMode(mock, "A")
+}
+
+func expectScriptSettingsForMode(mock sqlmock.Sqlmock, mode string) {
 	mock.ExpectQuery(regexp.QuoteMeta(scriptSettingsSQL)).
-		WillReturnRows(scriptSettingsRows("A", "on", "UTF8"))
+		WillReturnRows(scriptSettingsRows(mode, "on", "UTF8"))
 }
 
 func scriptSettingsRows(mode, standard, encoding string) *sqlmock.Rows {
@@ -78,6 +82,11 @@ func scriptSettingsRows(mode, standard, encoding string) *sqlmock.Rows {
 
 func expectRun(mock sqlmock.Sqlmock, pattern string) *sqlmock.ExpectedExec {
 	expectScriptSettings(mock)
+	return mock.ExpectExec(pattern)
+}
+
+func expectRunForMode(mock sqlmock.Sqlmock, mode, pattern string) *sqlmock.ExpectedExec {
+	expectScriptSettingsForMode(mock, mode)
 	return mock.ExpectExec(pattern)
 }
 
@@ -95,26 +104,34 @@ func stateColumns() *sqlmock.Rows {
 		AddRow("version", 20, true, true).AddRow("dirty", 21, true, false)
 }
 
-func expectVersionTable(mock sqlmock.Sqlmock, exists bool) {
+func expectVersionTableForMode(mock sqlmock.Sqlmock, mode string, exists bool) {
 	expectLock(mock, true)
 	relation := sqlmock.NewRows(relationColumns)
 	if exists {
 		relation.AddRow("r", "p")
 	}
 	mock.ExpectQuery(`SELECT c.relkind, c.relpersistence FROM pg_catalog.pg_class`).WithArgs(int64(42), "schema_migrations").WillReturnRows(relation)
+	qualified, versionColumn, dirtyColumn := `"app"."schema_migrations"`, `"version"`, `"dirty"`
+	if mode == "B" {
+		qualified, versionColumn, dirtyColumn = "`app`.`schema_migrations`", "`version`", "`dirty`"
+	}
 	if !exists {
-		mock.ExpectExec(`CREATE TABLE "app"\."schema_migrations"`).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(regexp.QuoteMeta(`CREATE TABLE ` + qualified + ` (` + versionColumn + ` BIGINT NOT NULL PRIMARY KEY, ` + dirtyColumn + ` SMALLINT NOT NULL CHECK (` + dirtyColumn + ` IN (0, 1)))`)).WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 	mock.ExpectQuery(`SELECT a.attname, a.atttypid::bigint`).WithArgs(int64(42), "schema_migrations").WillReturnRows(stateColumns())
-	mock.ExpectQuery(`SELECT "version", "dirty" FROM "app"\."schema_migrations"`).WillReturnRows(versionRows())
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT ` + versionColumn + `, ` + dirtyColumn + ` FROM ` + qualified)).WillReturnRows(versionRows())
 	expectUnlock(mock, true)
 }
 
-func initializedDriver(t *testing.T) (*OpenGauss, sqlmock.Sqlmock) {
+func expectVersionTable(mock sqlmock.Sqlmock, exists bool) {
+	expectVersionTableForMode(mock, "A", exists)
+}
+
+func initializedDriverWithMode(t *testing.T, mode string) (*OpenGauss, sqlmock.Sqlmock) {
 	t.Helper()
 	db, mock := mockDB(t)
-	expectMetadata(mock, "A", 0)
-	expectVersionTable(mock, true)
+	expectMetadata(mock, mode, 0)
+	expectVersionTableForMode(mock, mode, true)
 	d, err := WithInstance(db, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +146,11 @@ func initializedDriver(t *testing.T) (*OpenGauss, sqlmock.Sqlmock) {
 		}
 	})
 	return g, mock
+}
+
+func initializedDriver(t *testing.T) (*OpenGauss, sqlmock.Sqlmock) {
+	t.Helper()
+	return initializedDriverWithMode(t, "A")
 }
 
 func TestInitializationCreatesStateUnderLock(t *testing.T) {
@@ -174,7 +196,8 @@ func TestInitializationRejectsUnknownProductModeAndSystemSchema(t *testing.T) {
 	for _, tc := range []struct{ product, mode, schema, want string }{
 		{"PostgreSQL 16", "PG", testSchema, "PostgreSQL servers need the upstream postgres driver"},
 		{"GaussDB Kernel V500R002C00", "PG", testSchema, "database/gaussdb driver"},
-		{rejectedProduct, "B", testSchema, "unsupported sql_compatibility"},
+		{rejectedProduct, "M", testSchema, "unsupported sql_compatibility"},
+		{rejectedProduct, "X", testSchema, "unsupported sql_compatibility"},
 		{rejectedProduct, "A", "pg_catalog", "system schema"},
 		{rejectedProduct, "A", "", "cannot identify the connected database and schema"},
 	} {

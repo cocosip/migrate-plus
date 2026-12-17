@@ -12,7 +12,12 @@ const (
 	nativeTypeGeometry   = "GEOMETRY"
 	nativeTypeStructured = "structured"
 	dropNativeType       = "DROP TYPE mp_native_type;"
+	charPaddedExpected   = "x-padded"
 )
+
+func openGaussB(p profile) bool {
+	return p.Driver == driverOpenGauss && p.Mode == modeB
+}
 
 // Values are SQL literals and observer expressions, never float64 conversions.
 func nativeTypes(p profile) []typeCase {
@@ -86,14 +91,8 @@ func nativeTypes(p profile) []typeCase {
 	}
 	add("text.empty", varchar, varchar, "''", "'x'", emptyRead, emptyText(p), "x")
 	add("text.length-boundary", "VARCHAR(4)", "VARCHAR(4)", "'abcd'", "'wxyz'", "v", "abcd", "wxyz")
-	charLength := "LENGTH(v)=4"
-	if p.Family == modePG {
-		charLength = "OCTET_LENGTH(v)=4"
-	}
-	if p.Family == modeMySQL {
-		charLength = "LENGTH(v)=1"
-	}
-	add("text.char-padding", "CHAR(4)", "CHAR(4)", "'x'", "'abcd'", "CASE WHEN "+charLength+" AND v=CAST('x' AS CHAR(4)) THEN 'x-padded' WHEN LENGTH(v)=4 AND v='abcd' THEN 'abcd' ELSE 'MISMATCH' END", "x-padded", "abcd")
+	charLength, charExpected := charPaddingSemantics(p)
+	add("text.char-padding", "CHAR(4)", "CHAR(4)", "'x'", "'abcd'", "CASE WHEN "+charLength+" AND v=CAST('x' AS CHAR(4)) THEN '"+charExpected+"' WHEN LENGTH(v)=4 AND v='abcd' THEN 'abcd' ELSE 'MISMATCH' END", charExpected, "abcd")
 	switch p.Family {
 	case modePG, modeSQLServer:
 		pgTypes(&cases, add, conditional, p)
@@ -111,20 +110,44 @@ func nativeTypes(p profile) []typeCase {
 		}
 	}
 	addLargeAndBinary(p, add)
-	backslash := "CHR(92)||'a'"
-	updateBackslash := "CHR(92)||'b'"
-	if p.Family == modeMySQL {
-		backslash = "CONCAT(CHAR(92),'a')"
-		updateBackslash = "CONCAT(CHAR(92),'b')"
-	}
-	if p.Family == modeSQLServer {
-		backslash = "CONCAT(CHR(92),'a')"
-		updateBackslash = "CONCAT(CHR(92),'b')"
-	}
+	backslash, updateBackslash := backslashLiterals(p)
 	add("text.backslash", varchar, varchar, backslash, updateBackslash, "v", "\\a", "\\b")
 	cases = appendNullCases(cases, p)
 	declareMetadataAliases(p, cases)
 	return cases
+}
+
+func charPaddingSemantics(p profile) (length, expected string) {
+	// openGauss B retrieves a short CHAR value without right-padding and LENGTH counts stored characters.
+	if openGaussB(p) {
+		return "LENGTH(v)=1", "x-unpadded"
+	}
+	switch p.Family {
+	case modePG:
+		return "OCTET_LENGTH(v)=4", charPaddedExpected
+	case modeMySQL:
+		return "LENGTH(v)=1", charPaddedExpected
+	default:
+		return "LENGTH(v)=4", charPaddedExpected
+	}
+}
+
+func backslashLiterals(p profile) (string, string) {
+	// openGauss B treats || as logical OR; CONCAT is its string concatenation function.
+	if openGaussB(p) || p.Family == modeSQLServer {
+		return "CONCAT(CHR(92),'a')", "CONCAT(CHR(92),'b')"
+	}
+	if p.Family == modeMySQL {
+		return "CONCAT(CHAR(92),'a')", "CONCAT(CHAR(92),'b')"
+	}
+	return "CHR(92)||'a'", "CHR(92)||'b'"
+}
+
+func compositeReadExpression(p profile) string {
+	if openGaussB(p) {
+		return "CONCAT(CAST((v).n AS TEXT),':',(v).s)"
+	}
+	return "CAST((v).n AS TEXT)||':'||(v).s"
 }
 
 func appendNullCases(cases []typeCase, p profile) []typeCase {
@@ -158,6 +181,8 @@ func declareMetadataAliases(p profile, cases []typeCase) {
 			c.MetadataTypes = []string{"TINYINT"}
 		case p.Family == driverDM && c.DDL == typeBoolean:
 			c.MetadataTypes = []string{nativeTypeBit, typeBoolean}
+		case openGaussB(p) && c.DDL == "TIMESTAMP(6)":
+			c.MetadataTypes = []string{"timestamp with time zone"}
 		case p.Family == modeMySQL && c.DDL == typeReal:
 			c.MetadataTypes = []string{typeFloat, typeDouble}
 		case p.Mode == modeA && c.DDL == typeDate:
@@ -343,10 +368,10 @@ func pgTypes(cases *[]typeCase, add addType, conditional conditionalType, p prof
 	(*cases)[len(*cases)-1].Setup = "CREATE DOMAIN mp_native_domain AS INTEGER CHECK(VALUE>0);"
 	(*cases)[len(*cases)-1].Teardown = "DROP DOMAIN mp_native_domain;"
 	if p.Driver == driverOpenGauss {
-		// openGauss rejects DROP DOMAIN (0A000); DROP TYPE removes domains in A and PG modes.
+		// openGauss rejects DROP DOMAIN (0A000); DROP TYPE removes domains in A, B, C, D and PG modes.
 		(*cases)[len(*cases)-1].Teardown = "DROP TYPE mp_native_domain;"
 	}
-	add("structured.composite", "mp_native_type", "mp_native_type", "ROW(1,'first')::mp_native_type", "ROW(2,'second')::mp_native_type", "CAST((v).n AS TEXT)||':'||(v).s", "1:first", "2:second")
+	add("structured.composite", "mp_native_type", "mp_native_type", "ROW(1,'first')::mp_native_type", "ROW(2,'second')::mp_native_type", compositeReadExpression(p), "1:first", "2:second")
 	(*cases)[len(*cases)-1].Setup = "CREATE TYPE mp_native_type AS (n INTEGER,s VARCHAR(20));"
 	(*cases)[len(*cases)-1].Teardown = dropNativeType
 	for _, name := range []string{"BINARY", "VARBINARY", nativeTypeBlob, typeClob, typeNVarchar2, "MONEY", "HSTORE", nativeTypeGeometry, "GEOGRAPHY", "TSVECTOR", "TSQUERY", "OID", "NAME", "CIDR", "INET", "MACADDR", nativeTypeBit, "BIT VARYING"} {

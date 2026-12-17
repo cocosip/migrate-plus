@@ -38,7 +38,7 @@ cases. The runner never grants privileges or assumes an administrator login.
 | oracle | oracle | `oracle://user:password@host:1521/service` |
 | dm | native, oracle, mysql, pg | `dm://user:password@host:5236?schema=MP_TEST` |
 | gaussdb | a, pg | `gaussdb://user:password@host:5432/database?search_path=mp_test` |
-| opengauss | a, pg | `opengauss://user:password@host:5432/database?search_path=mp_test` |
+| opengauss | a, b, c, d, pg | `opengauss://user:password@host:5432/database?search_path=mp_test` |
 | oceanbase | mysql, oracle | `oceanbase://user:password@host:2881/database` |
 | kingbase | oracle, mysql, pg, sqlserver | `kingbase://user:password@host:54321/database?search_path=mp_test&sslmode=require` |
 

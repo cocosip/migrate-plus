@@ -101,8 +101,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## openGauss Go client dependency
 
 `database/opengauss` imports
-[`github.com/cocosip/go-opengauss v0.2.0`](https://github.com/cocosip/go-opengauss/tree/v0.2.0),
-revision `e5647bd19b60904b9cfb57fa4a1ac33f304a9d1c`. The client is a pure-Go
+[`github.com/cocosip/go-opengauss v0.3.0`](https://github.com/cocosip/go-opengauss/tree/v0.3.0),
+revision `f387e6a72447e42729d884f31873eec3dab80bf4`. The client is a pure-Go
 openGauss driver speaking the native wire protocol. Client source is used as a
 Go module dependency rather than copied into this repository. Its module
 archive includes this license:

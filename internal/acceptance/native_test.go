@@ -10,6 +10,22 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
+func TestQualifiedIdentifiersFollowOpenGaussCompatibilityMode(t *testing.T) {
+	const doubleQuoted = `"app"."items"`
+	for _, tc := range []struct{ mode, want string }{
+		{modeA, doubleQuoted},
+		{"c", doubleQuoted},
+		{"d", doubleQuoted},
+		{modePG, doubleQuoted},
+		{"b", "`app`.`items`"},
+	} {
+		c := &connection{target: Target{Driver: driverOpenGauss, Mode: tc.mode}, info: serverInfo{Schema: "app"}}
+		if got := c.qualified("items"); got != tc.want {
+			t.Errorf("%s mode qualified name = %s, want %s", tc.mode, got, tc.want)
+		}
+	}
+}
+
 func TestNativeDSNRequiresMatchingSchemeAndNoMigrationOptions(t *testing.T) {
 	for _, dsn := range []string{"postgres://u:p@host/db", "opengauss://u:p@host/db?x-migrations-table=other", "opengauss://u:p@host/db?X-statement-timeout=1", "opengauss://u:p@host/db?password=one&password=two"} {
 		if _, err := nativeDSN(Target{Driver: driverOpenGauss}, dsn, time.Second); err == nil {

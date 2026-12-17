@@ -84,7 +84,10 @@ func scriptToken(s string, i int, caps capabilities) (int, string, error) {
 		}
 		return 0, "", fmt.Errorf("opengauss: invalid or unterminated dollar quote")
 	case s[i] == '`':
-		return 0, "", fmt.Errorf("opengauss: backtick quoting is unsupported; use native quoted identifiers")
+		if caps.mode != "B" {
+			return 0, "", fmt.Errorf("opengauss: backtick quoting requires B compatibility mode")
+		}
+		return quoteEnd(s, i, false)
 	case identifierByte(s[i]):
 		end := i + 1
 		for end < len(s) && identifierByte(s[end]) {

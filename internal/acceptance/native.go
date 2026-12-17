@@ -37,6 +37,9 @@ const (
 	modePG          = "pg"
 	modeSQLServer   = "sqlserver"
 	modeA           = "a"
+	modeB           = "b"
+	modeC           = "c"
+	modeD           = "d"
 	modeNative      = "native"
 	nativeTrue      = "true"
 	nativeFalse     = "false"
@@ -362,7 +365,7 @@ func (c *connection) driver(table string, timeout time.Duration) (database.Drive
 
 func (c *connection) qualified(name string) string {
 	quote := "\""
-	if c.target.Driver == driverOceanBase && c.target.Mode == modeMySQL {
+	if c.target.Driver == driverOceanBase && c.target.Mode == modeMySQL || c.target.Driver == driverOpenGauss && c.target.Mode == modeB {
 		quote = "`"
 	}
 	escape := func(s string) string { return quote + strings.ReplaceAll(s, quote, quote+quote) + quote }

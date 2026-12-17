@@ -3,8 +3,7 @@ package opengauss
 import (
 	"database/sql"
 	"fmt"
-
-	opq "github.com/cocosip/go-opengauss"
+	"strings"
 )
 
 type objectID struct{ class, oid int64 }
@@ -25,8 +24,16 @@ type foreignKey struct {
 	table, constraint string
 }
 
-func quoteQualified(schema, name string) string {
-	return opq.QuoteIdentifier(schema) + "." + opq.QuoteIdentifier(name)
+func quoteIdentifier(mode, name string) string {
+	quote := `"`
+	if mode == "B" {
+		quote = "`"
+	}
+	return quote + strings.ReplaceAll(name, quote, quote+quote) + quote
+}
+
+func quoteQualified(mode, schema, name string) string {
+	return quoteIdentifier(mode, schema) + "." + quoteIdentifier(mode, name)
 }
 
 // Drop preflights schema dependencies and removes supported objects without CASCADE.
@@ -52,7 +59,7 @@ func (g *OpenGauss) Drop() error {
 			return err
 		}
 		for _, key := range keys {
-			if err := g.exec(`ALTER TABLE ` + quoteQualified(g.schema, key.table) + ` DROP CONSTRAINT ` + opq.QuoteIdentifier(key.constraint) + ` RESTRICT`); err != nil {
+			if err := g.exec(`ALTER TABLE ` + quoteQualified(g.caps.mode, g.schema, key.table) + ` DROP CONSTRAINT ` + quoteIdentifier(g.caps.mode, key.constraint) + ` RESTRICT`); err != nil {
 				return err
 			}
 		}
@@ -63,7 +70,7 @@ func (g *OpenGauss) Drop() error {
 			}
 		}
 		for i, object := range ordered {
-			name := quoteQualified(g.schema, object.name)
+			name := quoteQualified(g.caps.mode, g.schema, object.name)
 			if object.kind == "FUNCTION" || object.kind == "PROCEDURE" {
 				name += "(" + object.args + ")"
 			}
@@ -82,7 +89,7 @@ func (g *OpenGauss) Drop() error {
 }
 
 func (g *OpenGauss) dropObjects() ([]dropObject, error) {
-	// openGauss rejects DROP DOMAIN with SQLSTATE 0A000; DROP TYPE removes domains in A and PG modes.
+	// openGauss rejects DROP DOMAIN with SQLSTATE 0A000; DROP TYPE removes domains in A, B, C, D and PG modes.
 	query := `SELECT 'pg_catalog.pg_class'::regclass::oid::bigint, c.oid::bigint, c.relname,
 CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'p' THEN 'TABLE' WHEN 'v' THEN 'VIEW'
 WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'L' THEN 'SEQUENCE'

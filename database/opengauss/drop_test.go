@@ -15,11 +15,19 @@ func emptyDependencies() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{"object_class", "id", "ref_class", "ref_id", "kind", "local", "ref_local"})
 }
 
+func emptyForeignKeyRows() *sqlmock.Rows {
+	return sqlmock.NewRows([]string{"class", "id", "table", "constraint"})
+}
+
+func foreignKeyRow(class, id int64, table, constraint string) *sqlmock.Rows {
+	return emptyForeignKeyRows().AddRow(class, id, table, constraint)
+}
+
 func expectDropCatalogs(mock sqlmock.Sqlmock, objects, dependencies *sqlmock.Rows) {
 	mock.ExpectQuery(`(?s)SELECT 'pg_catalog\.pg_class'::regclass::oid::bigint.*WHEN 'z' THEN 'SEQUENCE'.*WHEN 'Z' THEN 'SEQUENCE'.*NULL::text`).
 		WithArgs(int64(42)).WillReturnRows(objects)
 	mock.ExpectQuery(`SELECT c.tableoid::bigint, c.oid::bigint, t.relname, c.conname`).WithArgs(int64(42)).
-		WillReturnRows(sqlmock.NewRows([]string{"class", "id", "table", "constraint"}))
+		WillReturnRows(emptyForeignKeyRows())
 	mock.ExpectQuery(`WITH RECURSIVE scoped`).WithArgs(int64(42)).WillReturnRows(dependencies)
 }
 
@@ -86,7 +94,7 @@ func TestDropRemovesLocalForeignKeysAndOwnedSequenceDependencies(t *testing.T) {
 	mock.ExpectQuery(`SELECT 'pg_catalog.pg_class'::regclass::oid::bigint`).WithArgs(int64(42)).
 		WillReturnRows(emptyObjects().AddRow(1259, 1, "parent", "TABLE", "").AddRow(1259, 2, "child", "TABLE", ""))
 	mock.ExpectQuery(`SELECT c.tableoid::bigint`).WithArgs(int64(42)).
-		WillReturnRows(sqlmock.NewRows([]string{"class", "id", "table", "constraint"}).AddRow(2606, 3, "child", "parent_fk"))
+		WillReturnRows(foreignKeyRow(2606, 3, "child", "parent_fk"))
 	mock.ExpectQuery(`WITH RECURSIVE scoped`).WithArgs(int64(42)).WillReturnRows(emptyDependencies().
 		AddRow(2606, 3, 1259, 2, "a", true, true).AddRow(2606, 3, 1259, 1, "n", true, true).
 		AddRow(1259, 4, 1259, 1, "a", true, true).AddRow(2604, 5, 1259, 1, "a", true, true).

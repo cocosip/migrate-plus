@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -27,12 +28,58 @@ func TestIntegration(t *testing.T) {
 	t.Run("upstream conformance", func(t *testing.T) {
 		databasetesting.Test(t, openTestDriver(t, raw), []byte("CREATE TABLE migrate_plus_probe(id BIGINT);"))
 	})
+	t.Run("native quoted identifiers", func(t *testing.T) { integrationQuotedIdentifiers(t, raw) })
+	t.Run("native compatibilityMode declaration", func(t *testing.T) { integrationCompatibilityDeclaration(t, raw) })
 	t.Run("native Drop dependencies", func(t *testing.T) { integrationDrop(t, raw) })
 	t.Run("session lock survives transactions and DDL", func(t *testing.T) { integrationSessionLock(t, raw) })
 	t.Run("durable state and defensive rollback recovery", func(t *testing.T) { integrationDurability(t, raw) })
 	t.Run("upstream dirty force and down", func(t *testing.T) { integrationDirtyRecovery(t, raw) })
 	t.Run("timeout discards session", func(t *testing.T) { integrationTimeout(t, raw) })
 	t.Run("cross schema dependency prevents Drop", func(t *testing.T) { integrationCrossSchema(t, raw) })
+}
+
+func integrationQuotedIdentifiers(t *testing.T, raw string) {
+	g := openTestDriver(t, raw)
+	table := quoteQualified(g.caps.mode, g.schema, "migrate_plus_quoted")
+	column := quoteIdentifier(g.caps.mode, "select")
+	script := "CREATE TABLE " + table + " (" + column + " BIGINT); INSERT INTO " + table + " (" + column + ") VALUES (1);"
+	if err := g.Run(strings.NewReader(script)); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, g, table, 1)
+	if err := g.Drop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func integrationCompatibilityDeclaration(t *testing.T, raw string) {
+	g := openTestDriver(t, raw)
+	withMode := func(mode string) string {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := u.Query()
+		query.Set("compatibilityMode", mode)
+		u.RawQuery = query.Encode()
+		return u.String()
+	}
+	declared, err := database.Open(withMode(g.caps.mode))
+	if err != nil {
+		t.Fatalf("declared matching compatibility mode: %v", err)
+	}
+	if err := declared.Close(); err != nil {
+		t.Fatalf("close declared driver: %v", err)
+	}
+	wrong := "A"
+	if g.caps.mode == "A" {
+		wrong = "PG"
+	}
+	mismatched, err := database.Open(withMode(wrong))
+	if err == nil {
+		_ = mismatched.Close()
+		t.Fatalf("accepted compatibilityMode=%s for %s database", wrong, g.caps.mode)
+	}
 }
 
 func integrationDrop(t *testing.T, raw string) {
@@ -44,6 +91,7 @@ CREATE VIEW migrate_plus_view AS SELECT id FROM migrate_plus_parent;
 CREATE SEQUENCE migrate_plus_seq OWNED BY migrate_plus_parent.id;
 ALTER TABLE migrate_plus_parent ALTER COLUMN id SET DEFAULT nextval('migrate_plus_seq');
 CREATE TYPE migrate_plus_pair AS (a integer, b integer);
+CREATE DOMAIN migrate_plus_domain AS integer CHECK (VALUE > 0);
 CREATE FUNCTION migrate_plus_fn(integer) RETURNS integer AS $$ SELECT $1 $$ LANGUAGE SQL;
 CREATE FUNCTION migrate_plus_fn(bigint) RETURNS bigint AS $$ SELECT $1 $$ LANGUAGE SQL;`)
 	if err := g.Drop(); err != nil {
@@ -96,7 +144,7 @@ func integrationDurability(t *testing.T, raw string) {
 		t.Fatal("accepted a failed statement")
 	}
 	mustExec(t, first, "INSERT INTO migrate_plus_durable VALUES(3)")
-	assertCount(t, observer, quoteQualified(first.schema, "migrate_plus_durable"), 2)
+	assertCount(t, observer, quoteQualified(first.caps.mode, first.schema, "migrate_plus_durable"), 2)
 	if v, dirty, err := observer.Version(); err != nil || v != 1 || dirty {
 		t.Fatalf("durable version = %d %v %v", v, dirty, err)
 	}
@@ -134,7 +182,7 @@ INSERT INTO migrate_plus_items VALUES(1);`)},
 		t.Fatalf("uncommitted migration = %v", err)
 	}
 	persisted := openTestDriver(t, raw)
-	assertCount(t, persisted, quoteQualified(g.schema, "migrate_plus_items"), 1)
+	assertCount(t, persisted, quoteQualified(g.caps.mode, g.schema, "migrate_plus_items"), 1)
 	if v, dirty, err := persisted.Version(); err != nil || v != 2 || !dirty {
 		t.Fatalf("persisted dirty state = %d %v %v", v, dirty, err)
 	}
@@ -190,7 +238,7 @@ func integrationCrossSchema(t *testing.T, raw string) {
 	}
 	mustExec(t, first, "CREATE TABLE migrate_plus_local(id BIGINT); INSERT INTO migrate_plus_local VALUES(1)")
 	mustExec(t, other, "CREATE TABLE migrate_plus_sentinel(id BIGINT); INSERT INTO migrate_plus_sentinel VALUES(1)")
-	mustExec(t, other, "CREATE VIEW migrate_plus_external AS SELECT id FROM "+quoteQualified(first.schema, "migrate_plus_local"))
+	mustExec(t, other, "CREATE VIEW migrate_plus_external AS SELECT id FROM "+quoteQualified(other.caps.mode, first.schema, "migrate_plus_local"))
 	t.Cleanup(func() { mustExec(t, other, "DROP VIEW IF EXISTS migrate_plus_external RESTRICT") })
 	if err := first.Drop(); err == nil {
 		t.Fatal("Drop accepted an external dependent")
@@ -218,6 +266,9 @@ func openTestDriver(t *testing.T, raw string) *OpenGauss {
 			t.Error(err)
 		}
 	})
+	if want := strings.ToUpper(strings.TrimSpace(os.Getenv("MIGRATE_PLUS_OPENGAUSS_TEST_MODE"))); want != "" && g.caps.mode != want {
+		t.Fatalf("compatibility mode = %s, want %s", g.caps.mode, want)
+	}
 	return g
 }
 

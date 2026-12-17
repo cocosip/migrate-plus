@@ -18,7 +18,7 @@ var safeName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 var modes = map[string][]string{
 	driverOracle: {driverOracle}, driverDM: {modeNative, driverOracle, modeMySQL, modePG},
-	driverGaussDB: {"a", modePG}, driverOpenGauss: {"a", modePG}, driverOceanBase: {modeMySQL, driverOracle},
+	driverGaussDB: {"a", modePG}, driverOpenGauss: {modeA, modeB, modeC, modeD, modePG}, driverOceanBase: {modeMySQL, driverOracle},
 	driverKingbase: {modePG, driverOracle, modeMySQL, modeSQLServer},
 }
 
