@@ -105,7 +105,7 @@ func (o *Oracle) dropStatements(objectTypes string) (_ []string, err error) {
 	query := `SELECT object_type, object_name FROM ALL_OBJECTS
 WHERE owner = :1 AND subobject_name IS NULL AND generated = 'N' AND secondary = 'N'
 AND object_type IN (` + objectTypes + `)
-AND object_name NOT IN (SELECT table_name FROM ALL_NESTED_TABLES WHERE owner = :2)
+AND (object_type <> 'TABLE' OR object_name NOT IN (SELECT table_name FROM ALL_NESTED_TABLES WHERE owner = :2))
 AND object_name NOT LIKE 'BIN$%'
 	ORDER BY DECODE(object_type, 'TRIGGER', 0, 'MATERIALIZED VIEW', 1, 'VIEW', 2, 'TABLE', 3, 'SEQUENCE', 4, 'SYNONYM', 5, 'PACKAGE', 6, 'PROCEDURE', 7, 'FUNCTION', 8, 'TYPE', 9)`
 	rows, err := o.conn.QueryContext(ctx, query, o.schema, o.schema)

@@ -69,6 +69,7 @@ AND object_type IN ('TABLE', 'MATERIALIZED VIEW')`, o.schema).Scan(&count); err 
 			t.Fatalf("drop left %d tables or materialized views", count)
 		}
 	})
+	t.Run("drop removes trigger sharing a nested table storage name", func(t *testing.T) { integrationNestedTableTrigger(t, raw) })
 	t.Run("lock survives DDL and close releases it", func(t *testing.T) {
 		first, second := openTestDriver(t, raw), openTestDriver(t, raw)
 		if err := first.Lock(); err != nil {
@@ -145,6 +146,36 @@ INSERT INTO migrate_plus_items VALUES (migrate_plus_seq.NEXTVAL);`)},
 			t.Fatal(err)
 		}
 	})
+}
+
+func integrationNestedTableTrigger(t *testing.T, raw string) {
+	d := openTestDriver(t, raw)
+	if err := d.Run(strings.NewReader(`CREATE TYPE migrate_plus_nested_nt AS TABLE OF NUMBER;
+/
+CREATE TABLE migrate_plus_nested_parent (id NUMBER, nums migrate_plus_nested_nt)
+NESTED TABLE nums STORE AS migrate_plus_nested_store;
+/
+CREATE TRIGGER migrate_plus_nested_store AFTER CREATE ON SCHEMA
+BEGIN
+  NULL;
+END;
+/`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Drop(); err != nil {
+		t.Fatal(err)
+	}
+	o := d.(*Oracle)
+	ctx, cancel := o.operationContext()
+	defer cancel()
+	var count int
+	if err := o.conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM ALL_OBJECTS
+WHERE owner = :1 AND object_name = 'MIGRATE_PLUS_NESTED_STORE' AND object_type = 'TRIGGER'`, o.schema).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("drop left the standalone trigger sharing a nested table storage name")
+	}
 }
 
 func integrationCrossSchema(t *testing.T, raw string) {

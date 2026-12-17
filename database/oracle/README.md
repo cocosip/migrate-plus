@@ -176,6 +176,8 @@ Upstream `drop` is destructive: it removes the migration schema's user tables
 schema event triggers, materialized views, views,
 sequences, synonyms, packages, procedures, functions, and types. Standalone
 triggers are dropped first and system-generated triggers are left alone;
+storage-table filtering applies only to `TABLE` rows, so a standalone trigger
+sharing a nested table storage-table name is still removed;
 materialized views
 are dropped before listing remaining tables, including tables retained by
 `ON PREBUILT TABLE` views. It does not
