@@ -268,7 +268,8 @@ history reopen and catalog-driven Drop. These tests destroy the selected
 schema's supported objects. Do not run them concurrently on the same schema.
 
 Record the exact server build, mode and topology when running these tests. On
-2026-12-16 all four modes were exercised in this repository against
+2026-12-17 all four modes were exercised in this repository with
+`go-kingbase v0.2.1` against
 single-node KingbaseES V009R001C010 (V9R1C10, server_version 12.1), four
 instances on ports 54321–54324, using a non-administrator business account and
 TLS (`sslmode=require`) with disposable schemas. All integration subtests
@@ -280,7 +281,7 @@ configuration and point `MIGRATE_TEST_KINGBASE_{ORACLE,MYSQL,PG,SQLSERVER}` at
 an empty disposable schema per mode, for example
 `kingbase://user:password@host:54323/database?search_path=mp_test&sslmode=require`.
 Then run `go run ./cmd/migrate-test -config targets.local.json -target kingbase-pg -report migration-report.json`.
-On 2026-12-16 both members of a paired-schema setup for each profile had zero
+On 2026-12-17, with `go-kingbase v0.2.1`, both members of a paired-schema setup for each profile had zero
 fail/blocked cases and clean cleanups: PG 247 pass/20 skipped, Oracle 221/15,
 MySQL 266/18 plus 2 explicit `not_applicable`, SQL Server 239/22. Exit code
 remains 1 and `complete=false` because skipped capabilities and the missing

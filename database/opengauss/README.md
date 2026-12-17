@@ -2,7 +2,7 @@
 
 Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-opengauss v0.3.1`](https://github.com/cocosip/go-opengauss).
+[`github.com/cocosip/go-opengauss v0.3.1`](https://github.com/cocosip/go-opengauss/tree/v0.3.1).
 The driver has been exercised against single-node openGauss 7.0.0 (build
 2397a86f) in PG, A, B, C and D modes with disposable schemas. That build is
 verification evidence, not a fixed-version requirement: the driver has no

@@ -11,7 +11,7 @@ and the [project architecture](../../docs/DESIGN.md) for shared contracts.
 The target is DM8 across multiple builds, not one fixed build number.
 Initialization identifies the product from `V$VERSION` and reads the actual
 schema, case sensitivity and effective `BACKSLASH_ESCAPE`. Missing functions,
-privileges or unsupported settings fail initialization. On 2026-12-16, driver
+privileges or unsupported settings fail initialization. On 2026-12-17, driver
 integration tests and the standalone acceptance runner passed on DM8 DB Version
 `0x7000d` (build `03134284368-20260318-318144-20149`) in native and Oracle
 compatibility modes, including native Drop and incoming cross-schema
@@ -220,7 +220,7 @@ Run against an older and a recent DM8 build in each target mode; record exact
 build, case, escaping, DDL commit settings and results before claiming tested
 compatibility. See [design and source references](../../docs/DM_DESIGN.md).
 
-On 2026-12-16, integration passed in native and Oracle modes on DM8 DB Version
+On 2026-12-17, integration passed in native and Oracle modes on DM8 DB Version
 `0x7000d` (build `03134284368-20260318-318144-20149`). Both paired schemas in
 each mode completed the standalone acceptance runner with 251 pass and 16
 skipped cases, zero fail/blocked and clean cleanup. Skipped cases leave

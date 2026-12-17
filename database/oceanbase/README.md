@@ -2,7 +2,8 @@
 
 **Status: implemented, included in the distributed CLI, and exercised against a
 real server.** The standalone `cmd/migrate-test` runner passed all applicable
-cases against OceanBase 4.4.2.2 in MySQL and Oracle tenants on 2026-12-16;
+cases against OceanBase 4.4.2.2 in MySQL and Oracle tenants on 2026-12-17 with
+`go-oceanbase v0.4.2`;
 skipped capabilities remain explicit, so coverage is still incomplete.
 OceanBase 4.4.2.2 is verification evidence, not a fixed-version restriction:
 the driver has no release-number gate and detects the tenant mode from native
@@ -25,8 +26,9 @@ oceanbase://app%40tenant:password@127.0.0.1:2881/?compatibilityMode=oracle
 ```
 
 `compatibilityMode=auto` uses the native client's authenticated mode detection.
-Explicit mode mismatches are rejected by the native client. The v0.4.0 native
-client renamed the former `mode` DSN option to `compatibilityMode`.
+Explicit mode mismatches are rejected by the native client. The native client
+uses `compatibilityMode` for this option (renamed from the earlier `mode` DSN
+option).
 Credentials use URL encoding.
 The URL opener removes these migration options before native DSN parsing:
 
@@ -192,7 +194,7 @@ and view references, not arbitrary routine-body SQL. Oracle checks visible
 
 Default tests use sqlmock and pure framing/configuration tests. They do not
 establish native wire compatibility or real OceanBase behavior. The standalone
-`cmd/migrate-test` runner was executed on 2026-12-16 against OceanBase 4.4.2.2
+`cmd/migrate-test` runner was executed on 2026-12-17 against OceanBase 4.4.2.2
 in one MySQL tenant and one Oracle tenant with disposable, non-administrator
 schemas. Both modes had zero fail/blocked cases and clean cleanup: MySQL 293
 pass, 11 skipped and 1 `not_applicable`; Oracle 229 pass and 14 skipped. The
@@ -202,7 +204,7 @@ remain. Opt-in integration tests
 lock contention, dirty recovery, timeout discard, history reopen and Drop. They
 run only when `MIGRATE_PLUS_OCEANBASE_MYSQL_TEST_URL` or
 `MIGRATE_PLUS_OCEANBASE_ORACLE_TEST_URL` names a disposable schema and destroy its
-objects. On the same 4.4.2.2 server, `TestIntegrationMySQL` and
-`TestIntegrationOracle` also passed on 2026-12-16 (9.61s and 14.17s). Oracle
+objects. On the same 4.4.2.2 server with `go-oceanbase v0.4.2`,
+`TestIntegrationMySQL` and `TestIntegrationOracle` also passed on 2026-12-17. Oracle
 fixtures use `NUMBER(19)` because `BIGINT` is not a valid Oracle-mode datatype.
 Never run destructive tests against production `GOIMAGE`.

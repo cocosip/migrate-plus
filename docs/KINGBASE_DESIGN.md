@@ -49,14 +49,14 @@ any claim beyond the tested server builds, modes and topologies.
 | Connector API | `kb.ParseConfig(dsn)` / `kb.NewConnector(cfg)` + `sql.OpenDB`; the native `kingbase` SQL driver registration is not used |
 | DSN grammar | URL (`kingbase://`, `postgres://`, `postgresql://`) and libpq key=value; our `Open` accepts only `kingbase://` |
 | TLS | `sslmode` defaults to `require`; explicit `disable` is required for plaintext; no fallback |
-| Compatibility mode | `compatibilityMode=auto|pg|oracle|mysql|sqlserver` (aliases such as `compatibility_mode`, `mode`, `database_mode`) declares client semantics and is verified by the client against server evidence; it never changes the server |
+| Compatibility mode | `compatibilityMode=auto\|pg\|oracle\|mysql\|sqlserver` (aliases such as `compatibility_mode`, `mode`, `database_mode`) declares client semantics and is verified by the client against server evidence; it never changes the server |
 | Server metadata | `ConnectionMetadata(*sql.Conn)` exposes configured/effective mode, verification and raw version diagnostics |
 | Errors | `*kb.Error` carries `Code`, `Severity`, `SeverityNonLocal` and protocol fields; `*kb.UncertainError` marks a sent command whose outcome is unknown |
 | Placeholders | `?` is rewritten to `$n` by the client in every mode; `sql.Out` and other client features exist but are not used by the migration driver |
 | Batches | One query string may carry several statements; a statement without arguments uses the simple-query path |
 
 `go-kingbase` is pinned without a local `replace` or `GOPRIVATE`. Keep the
-project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` release targets. The
+project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds. The
 client's Apache-2.0 license and NOTICE are recorded in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); client source is consumed
 as a Go module dependency rather than copied into this repository.
@@ -276,9 +276,9 @@ disposable schemas of the `appdb` database. For each mode the following passed:
   a view, a sequence used as a column default, a composite type and overloaded
   functions.
 
-On the same date the four new `cmd/migrate-test` profiles were run with the
-production drivers and upstream engine on disposable schemas (schemas recreated
-empty before each run; TLS `sslmode=require`):
+On 2026-12-16 the four new `cmd/migrate-test` profiles were first run with the
+production drivers and upstream engine on disposable schemas (single-schema run;
+schemas recreated empty before each run; TLS `sslmode=require`):
 
 | Profile | Pass | Skipped | Not applicable | Fail/blocked |
 | --- | ---: | ---: | ---: | ---: |
@@ -300,7 +300,9 @@ NULL handling to `NOT NULL` columns, and implements `ENUM`/`SET` with auto-owned
 for `CREATE VIEW`/`CREATE FUNCTION`, T-SQL `CAST` literals for temporal values
 and `0x` literals for binary values, and lacks PostgreSQL arrays/INTERVAL. These
 are compatibility restrictions of this deployment, not portable SQL;
-skipped/not_applicable entries are not support claims.
+skipped/not_applicable entries are not support claims. The package guide records
+the later paired-schema run with `go-kingbase v0.2.1`, where each profile gained
+one executed pass and one fewer skip; both runs had zero fail/blocked cases.
 
 These results cover this server build, topology, account class, TLS mode and
 the SQL exercised by the suite. Not verified: other KingbaseES builds,
@@ -318,7 +320,7 @@ Inspected on 2026-12-16:
 
 - `go-kingbase` repository README, `docs/go-driver-usage.md`, `config.go`,
   `mode.go`, `identity.go`, `errors.go`, `connector.go`, `placeholders.go`,
-  `transaction.go` and `session.go` at `v0.2.0` and `v0.2.1` (module path, Go baseline,
+  `transaction.go` and `session.go` at `v0.2.1` (module path, Go baseline,
   dependency-free `go.mod`, API, DSN options, mode verification, error and
   batch behavior, Apache-2.0 license/NOTICE);
 - the v0.2.1 change binding transaction `COMMIT`/`ROLLBACK` to the

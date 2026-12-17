@@ -49,8 +49,8 @@ the upstream postgres driver.
 ## 2. Dependency findings and version policy
 
 The dependency was upgraded on 2026-12-17 to the user-selected client
-[`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss),
-upgraded from `v0.3.0` to `v0.3.1` (revision `faff7f2188e3a4378385f7c0e77434029f2eef7b`). It was
+[`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss)
+at `v0.3.1` (revision `faff7f2188e3a4378385f7c0e77434029f2eef7b`). It was
 switched on 2026-12-15 from the earlier lib/pq-based connector, which is no
 longer used.
 
@@ -85,7 +85,7 @@ contains only the module path and Go 1.26.0 directive. It implements openGauss
 authentication (SHA256, MD5-SHA256, SM3, MD5 and cleartext), TLS and COPY
 without cgo. The client resolves through the default Go module proxy and
 checksum database; no `replace` or `GOPRIVATE` configuration is required. Keep
-the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` release targets.
+the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
 Implementation replaces the pinned dependency and runs `go mod tidy`; unrelated
 dependency upgrades are outside this change. Preserve the client's MIT notice
 in dependency/release attribution.
@@ -319,15 +319,15 @@ exceptions.
 
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-12-15 and updated for the v0.3.0 and v0.3.1 upgrades on 2026-12-17:
+Inspected on 2026-12-15 and updated for the current v0.3.1 dependency on 2026-12-17:
 
-- go-opengauss repository README and source at `v0.2.0`, `v0.3.0` and `v0.3.1` (module path,
+- go-opengauss repository README and source at `v0.3.1` (module path,
   `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,
   `NewConnectorWithDialer`, `Config.CompatibilityMode`, `QuoteIdentifier`,
   `*opengauss.Error` shape, URL schemes and pure-Go dependency-free `go.mod`);
-- Go module proxy `/@v/list` and `/@v/v0.3.0.info` plus checksum database
-  lookup for the earlier upgrade; v0.3.1 was fetched directly from the tagged
-  GitHub repository because the configured proxy did not yet index the tag;
+- Go module proxy `/@v/list` and checksum database lookup; v0.3.1 was fetched
+  directly from the tagged GitHub repository because the configured proxy did
+  not yet index the tag;
 - openGauss server source: `src/gausskernel/storage/access/transam/xact.cpp`
   (`RequireTransactionChain` reports SQLSTATE `25P01` outside a transaction)
   and `src/common/backend/parser/scan.l` (`quotecontinue` retains escape mode).

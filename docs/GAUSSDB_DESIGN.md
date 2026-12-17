@@ -75,8 +75,8 @@ release; do not follow an unpinned branch. If a required client bug fix is found
 review and pin a specific newer release or pseudo-version with a regression
 case, rather than silently changing client implementations.
 
-Keep the project's Go 1.26 minimum, Go 1.27 CI and six `CGO_ENABLED=0` release
-targets. Source inspection is not a substitute for those builds. Implementation
+Keep the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
+Source inspection is not a substitute for those builds. Implementation
 adds the pinned dependency and runs `go mod tidy`; unrelated dependency upgrades
 are outside this change. Preserve the client's MIT notice in dependency/release
 attribution without changing the project's license.
@@ -382,7 +382,7 @@ Implementation reaches the following locations:
 | `cmd/migrate-plus/main.go` and tests | Blank import; registry/help checks for the compiled drivers |
 | `README.md`, `docs/DESIGN.md` | Implemented scope, package layout and usage links; preserve the distinction from verified server support |
 | `THIRD_PARTY_NOTICES.md` / release packaging | Client provenance and MIT notice |
-| Existing CI/release jobs | Reuse unit/lint/module/race/six-target builds; no default database installation |
+| Existing CI/release jobs | Reuse unit/lint/module builds; no default database installation |
 
 The native adapter protocol tests establish whole-file execution, I/T/E
 transaction status and rollback behavior without SQL mocks. SQL mocks establish
@@ -417,17 +417,15 @@ and do not replace Huawei GaussDB results. The present
 matrix has no verified entries.
 
 Implementation validation follows the existing repository checks:
-`go test -count=1 ./...`, `go build ./...`, `go vet ./...`,
-`golangci-lint run ./...`, `go mod verify`, `go mod tidy -diff`,
-`git diff --check` and all six pure-Go CLI builds. The existing Linux CI job
-also owns race detection; local Windows checks do not establish Linux runtime behavior.
+`go build ./...`, `go test ./... -count=1`, `golangci-lint run ./...` and
+`git diff --check`. CI runs Go 1.27.x build and tests on Linux, Windows and
+macOS with `CGO_ENABLED=0`; it does not run the race detector or cross-compile
+all release targets. Local Windows checks do not establish Linux runtime behavior.
 
-Local validation on 2026-10-15 used Go 1.27.2 on Windows and golangci-lint
-2.14.0: all ordinary tests, build, vet, lint, module verification/tidiness,
-six pure-Go CLI targets and a five-second SQL-preflight fuzz smoke run passed.
-GaussDB statement coverage was 87.6%. Server tests skipped because their URL
-was unset. Additional Windows race checks could not start (0xc0000139), also
-reproduced with an empty Go program; they do not provide a race-test result.
+Local validation on 2026-12-17 used Go 1.27.4 on Windows and golangci-lint
+2.14.0: all ordinary tests, build, vet, lint, `CGO_ENABLED=0` tests, module
+verification/tidiness and `git diff --check` passed. GaussDB server tests
+skipped because their URL was unset; no race run was performed.
 
 ## 10. Sources and unresolved evidence
 

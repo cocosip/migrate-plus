@@ -2,10 +2,11 @@
 
 Status: implemented and included in the distributed CLI. Unit tests use sqlmock.
 The standalone `cmd/migrate-test` acceptance runner has been run against
-OceanBase 4.4.2.2 direct connections in MySQL and Oracle tenants on 2026-12-16
-with zero fail/blocked cases; skipped capabilities remain explicit. Opt-in
-integration tests `TestIntegrationMySQL` and `TestIntegrationOracle` also passed
-against that build on the same date. Proxy paths, other server versions and
+OceanBase 4.4.2.2 direct connections in MySQL and Oracle tenants on 2026-12-17
+with `go-oceanbase v0.4.2` and zero fail/blocked cases; skipped capabilities
+remain explicit. Opt-in integration tests `TestIntegrationMySQL` and
+`TestIntegrationOracle` also passed against that build on the same date. Proxy
+paths, other server versions and
 uncovered capabilities remain uncertified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [OceanBase driver guide](../database/oceanbase/README.md).
@@ -34,9 +35,9 @@ server/proxy combinations.
 pure-Go client speaking the native protocol, with native server metadata,
 `sql.Out` bindings for Oracle PL/SQL and negotiated multi-statements. Version
 v0.4.2 bounds transaction `COMMIT` with the `BeginTx` context and a configurable
-`commitTimeout` (default 10 seconds).
-contains no lock logic; `DBMS_LOCK` and `GET_LOCK` are server features called
-through ordinary SQL. The client's own Oracle live report (OceanBase 4.4.2.2,
+`commitTimeout` (default 10 seconds). The client contains no lock logic;
+`DBMS_LOCK` and `GET_LOCK` are server features called through ordinary SQL.
+The client's own Oracle live report (OceanBase 4.4.2.2,
 direct connection) passed PL/SQL OUT binds, procedures, cancellation and XA but
 does not exercise `DBMS_LOCK`.
 
@@ -185,9 +186,9 @@ lock contention and survival, durable state, dirty/Force/Down, timeout discard,
 history reopen and Drop. They destroy the schema's supported objects.
 
 Required local checks are `go build ./...`, `go test ./... -count=1`,
-`golangci-lint run ./...`, `go mod verify`, `go mod tidy -diff`,
-`git diff --check`, plus the existing pure-Go six-platform builds and Linux race
-job.
+`golangci-lint run ./...`, `go mod verify`, `go mod tidy -diff` and
+`git diff --check`. CI runs build and tests on Linux, Windows and macOS with Go
+1.27.x and `CGO_ENABLED=0`.
 
 The 4.4.2.2 direct-connection acceptance run covered MySQL and Oracle lock
 lifecycle, contention and DDL/commit/rollback survival, timeout discard, history

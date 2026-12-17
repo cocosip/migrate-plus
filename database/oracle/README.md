@@ -25,9 +25,10 @@ Shared SQL stays shared. New version branches belong at actual capability
 differences, not in separate driver implementations for every Oracle release.
 Target compatibility does not imply testing on every version. The driver has
 been exercised against Oracle Database 19c Enterprise Edition Release
-19.0.0.0.0 on 2026-12-16 with disposable non-administrator schemas: the
+19.0.0.0.0 on 2026-12-17 with disposable non-administrator schemas: the
 standalone acceptance runner passed 235 cases per schema (12 skipped, zero
-fail/blocked), and the opt-in integration suite also passed. Oracle 19c is
+fail/blocked), and the opt-in integration suite also passed, including a
+standalone trigger sharing a nested-table storage-table name. Oracle 19c is
 verification evidence, not a fixed-version cap; capabilities are selected from
 the runtime version and `COMPATIBLE` checks above. Other releases remain
 unverified.
@@ -219,8 +220,9 @@ to certify. Record actual server versions and results before claiming them as
 verified; unit tests simulate capability selection across 10.2, 11g, 12c, 18c,
 19c, 21c, and 23ai.
 
-On 2026-12-16 `TestIntegration` passed against Oracle Database 19c Enterprise
-Edition Release 19.0.0.0.0 using two disposable schemas (2.08s), covering
+On 2026-12-17 `TestIntegration` passed against Oracle Database 19c Enterprise
+Edition Release 19.0.0.0.0 using two disposable schemas, covering
 upstream conformance, dependent types and cyclic local foreign keys, cross-schema
 foreign-key refusal, ordinary/prebuilt materialized views, lock survival across
-DDL and close, and dirty/Force/Down recovery.
+DDL and close, dirty/Force/Down recovery, and removal of a standalone trigger
+sharing a nested-table storage-table name.

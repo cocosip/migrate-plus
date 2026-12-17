@@ -244,9 +244,9 @@ are `create`, `goto`, `up`, `down`, `drop`, `force`, and database `version`.
 Create flags remain upstream `-ext`, `-dir`, `-seq`, `-digits`, `-format`, `-tz`.
 There is no invented `-allow-dirty`, `-seq-digits`, or `-print` CLI option.
 
-The supported database set and default CLI imports will be selected as actual
-drivers become available. Do not add build-tag files for missing packages or
-claim that optional tags alone remove unconditional imports.
+All six additional drivers are implemented and imported unconditionally by the
+distributed CLI. Do not add build-tag files for missing packages or claim that
+optional tags alone remove unconditional imports.
 
 For a selected database already supported upstream, import its upstream driver.
 For an additional database such as Oracle or DM, implement `database.Driver` in

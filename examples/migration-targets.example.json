@@ -73,6 +73,33 @@
       "statement_timeout_seconds": 15
     },
     {
+      "name": "opengauss-b",
+      "driver": "opengauss",
+      "mode": "b",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_OPENGAUSS_B",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
+      "name": "opengauss-c",
+      "driver": "opengauss",
+      "mode": "c",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_OPENGAUSS_C",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
+      "name": "opengauss-d",
+      "driver": "opengauss",
+      "mode": "d",
+      "schema": "mp_test",
+      "dsn_env": "MIGRATE_TEST_OPENGAUSS_D",
+      "timeout_seconds": 1800,
+      "statement_timeout_seconds": 15
+    },
+    {
       "name": "opengauss-pg",
       "driver": "opengauss",
       "mode": "pg",

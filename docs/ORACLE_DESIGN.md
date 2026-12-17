@@ -1,9 +1,10 @@
 # Oracle Driver Design
 
 Status: implemented. Oracle Database 19c Enterprise Edition 19.0.0.0.0 was
-verified on 2026-12-16: the standalone acceptance runner passed 235 cases per
+verified on 2026-12-17: the standalone acceptance runner passed 235 cases per
 disposable schema (12 skipped, zero fail/blocked), and the opt-in integration
-suite also passed. Oracle 19c is verification evidence, not a fixed-version cap;
+suite also passed, including the same-name nested-table storage trigger regression.
+Oracle 19c is verification evidence, not a fixed-version cap;
 other releases and deployment topologies remain unverified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [Oracle driver guide](../database/oracle/README.md).
@@ -181,7 +182,7 @@ objects in the selected disposable schema. See the
 server versions, `COMPATIBLE` settings and results before claiming verification.
 Mock-based tests and cross-builds do not prove Oracle SQL or wire compatibility.
 
-Build, unit tests, lint, race tests and pure-Go target builds follow the shared
+Build, unit tests, lint and `CGO_ENABLED=0` builds follow the shared
 [project validation policy](DESIGN.md#9-testing-and-ci).
 
 ## 10. Sources and verification boundary

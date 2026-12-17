@@ -1,7 +1,7 @@
 # DM Driver Design
 
 Status: DM8 native/Oracle driver integration and standalone acceptance verified
-on 2026-12-16 using DB Version `0x7000d` (build `03134284368-20260318-318144-20149`),
+on 2026-12-17 using DB Version `0x7000d` (build `03134284368-20260318-318144-20149`),
 including native Drop and cross-schema foreign-key refusal; earlier integration
 also passed on 8.1.4.80. DM8 is targeted across builds; MySQL/PostgreSQL server
 modes and conditional acceptance gaps remain unverified.
@@ -40,7 +40,7 @@ The Go module proxy returned `v1.8.23` as latest on 2026-10-15. Its README and
 
 The package registers `sql.Register("dm", ...)`, supports `sql.Out`, positional
 `?` binding, `BeginTx`, `Commit`, `Rollback`, and context-based execution. Its
-source contains no `import "C"`; pure-Go builds are included in the project's six release targets.
+source contains no `import "C"` and builds with `CGO_ENABLED=0`.
 
 Neither the client release number nor its protocol floor certifies a server
 range. The source checks a protocol version floor of `7.0.0.9`; the README's
@@ -277,8 +277,7 @@ failure: `native Drop dependencies` left a
 sequence, procedure, synonym and view behind because the Drop query's
 `PID = -1` filter excluded them. The filter now selects supported standalone
 objects by subtype regardless of PID, with event triggers included and
-table-level triggers still following their tables; re-verification on that
-build was pending at that checkpoint. The Drop policy and assertion are unchanged. The unprivileged test
+table-level triggers still following their tables. The Drop policy and assertion are unchanged. The unprivileged test
 account could not read INI parameters (-5730), which was treated as a permission
 error, not a communication error. Reproduction:
 `database/dm/lock_compatibility_test.go` with `MIGRATE_PLUS_DM_LOCK_PROBE_DSN`.
@@ -438,7 +437,7 @@ Implement and validate in this order:
 3. Locking, version persistence, cleanup and initialization failure tests.
 4. Native Drop behavior, schema boundary and dependency tests.
 5. Real-server integration and upstream conformance, then CLI/docs integration.
-6. Full build, unit tests, race tests, lint, module checks and six pure-Go builds.
+6. Full build, unit tests, lint, module checks and `git diff --check`.
 
 Unit tests use existing sqlmock and require no database. Cover out parameters,
 all lock return codes, rollback/commit failures, dirty -1, multiple state rows,
@@ -464,10 +463,10 @@ and a recent DM8 build before claiming support across versions; a failure may
 establish a narrower documented minimum.
 
 Required local checks are `go build ./...`, `go test -count=1 ./...`,
-`golangci-lint run ./...`, `go mod verify`, `go mod tidy -diff`,
-`git diff --check`, and the existing race/cross-build checks. Real-server results
-remain a separate acceptance item; implementation and mock tests do not certify
-server versions.
+`golangci-lint run ./...`, `go mod verify`, `go mod tidy -diff` and
+`git diff --check`. CI runs build and tests on Linux, Windows and macOS with
+Go 1.27.x and `CGO_ENABLED=0`. Real-server results remain a separate acceptance
+item; implementation and mock tests do not certify server versions.
 
 ## 10. Sources and unresolved evidence
 
