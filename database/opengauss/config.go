@@ -2,6 +2,7 @@
 package opengauss
 
 import (
+	"database/sql"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -25,11 +26,13 @@ type Config struct {
 }
 
 type capabilities struct {
-	mode            string
-	standardStrings bool
+	mode               string
+	standardStrings    bool
+	hashComments       bool
+	escapeDoubleQuotes bool
 }
 
-func scriptCapabilities(mode, standard, encoding string) (capabilities, error) {
+func scriptCapabilities(mode, standard, encoding string, bCompatibility, sqlMode sql.NullString) (capabilities, error) {
 	if encoding != "UTF8" {
 		return capabilities{}, fmt.Errorf("opengauss: SQL preflight requires client_encoding UTF8")
 	}
@@ -42,7 +45,31 @@ func scriptCapabilities(mode, standard, encoding string) (capabilities, error) {
 	if standard != "on" && standard != settingOff {
 		return capabilities{}, fmt.Errorf("opengauss: unknown string escaping setting")
 	}
-	return capabilities{mode: mode, standardStrings: standard == "on"}, nil
+	caps := capabilities{mode: mode, standardStrings: standard == "on"}
+	if mode != "B" {
+		return caps, nil
+	}
+	if !bCompatibility.Valid || !sqlMode.Valid {
+		return capabilities{}, fmt.Errorf("opengauss: cannot determine dolphin.b_compatibility_mode and dolphin.sql_mode for B compatibility mode")
+	}
+	switch strings.ToLower(strings.TrimSpace(bCompatibility.String)) {
+	case "on":
+		caps.hashComments = true
+	case settingOff:
+	default:
+		return capabilities{}, fmt.Errorf("opengauss: unsupported dolphin.b_compatibility_mode %q", bCompatibility.String)
+	}
+	caps.escapeDoubleQuotes = hasSQLMode(sqlMode.String, "escape_quotes")
+	return caps, nil
+}
+
+func hasSQLMode(sqlMode, flag string) bool {
+	for _, option := range strings.Split(sqlMode, ",") {
+		if strings.EqualFold(strings.TrimSpace(option), flag) {
+			return true
+		}
+	}
+	return false
 }
 
 var identifierPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)

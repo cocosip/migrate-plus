@@ -25,7 +25,11 @@ const rollbackSQL = "ROLLBACK"
 
 const transactionProbeSQL = "SAVEPOINT migrate_plus_transaction_probe"
 
-const scriptSettingsSQL = `SELECT pg_catalog.current_setting('sql_compatibility'), pg_catalog.current_setting('standard_conforming_strings'), pg_catalog.current_setting('client_encoding')`
+const dolphinSettingsColumns = `,
+(SELECT setting FROM pg_catalog.pg_settings WHERE name = 'dolphin.b_compatibility_mode'),
+(SELECT setting FROM pg_catalog.pg_settings WHERE name = 'dolphin.sql_mode')`
+
+const scriptSettingsSQL = `SELECT pg_catalog.current_setting('sql_compatibility'), pg_catalog.current_setting('standard_conforming_strings'), pg_catalog.current_setting('client_encoding')` + dolphinSettingsColumns
 
 // OpenGauss reserves one session for migration SQL, state and locking.
 type OpenGauss struct {
@@ -81,15 +85,16 @@ func WithInstance(instance *sql.DB, config *Config) (_ database.Driver, err erro
 func (g *OpenGauss) initialize() error {
 	var product, mode, standard, readOnly, encoding string
 	var identifierLimit int
+	var bCompatibility, sqlMode sql.NullString
 	query := `SELECT pg_catalog.version(), pg_catalog.current_database(), pg_catalog.current_schema(),
 pg_catalog.current_setting('sql_compatibility'), pg_catalog.current_setting('max_identifier_length')::integer,
 pg_catalog.current_setting('standard_conforming_strings'), pg_catalog.current_setting('transaction_read_only'),
-pg_catalog.current_setting('client_encoding')`
+pg_catalog.current_setting('client_encoding')` + dolphinSettingsColumns
 	if err := g.query(query, func(rows *sql.Rows) error {
 		if !rows.Next() {
 			return sql.ErrNoRows
 		}
-		return rows.Scan(&product, &g.databaseName, &g.schema, &mode, &identifierLimit, &standard, &readOnly, &encoding)
+		return rows.Scan(&product, &g.databaseName, &g.schema, &mode, &identifierLimit, &standard, &readOnly, &encoding, &bCompatibility, &sqlMode)
 	}); err != nil {
 		return err
 	}
@@ -106,7 +111,7 @@ pg_catalog.current_setting('client_encoding')`
 	if strings.HasPrefix(strings.ToLower(g.schema), "pg_") || strings.EqualFold(g.schema, "information_schema") {
 		return fmt.Errorf("opengauss: migrations cannot target a system schema")
 	}
-	caps, err := scriptCapabilities(mode, standard, encoding)
+	caps, err := scriptCapabilities(mode, standard, encoding, bCompatibility, sqlMode)
 	if err != nil {
 		return err
 	}
@@ -296,15 +301,16 @@ func (g *OpenGauss) Run(migration io.Reader) error {
 		return nil
 	}
 	var mode, standard, encoding string
+	var bCompatibility, sqlMode sql.NullString
 	if err := g.query(scriptSettingsSQL, func(rows *sql.Rows) error {
 		if !rows.Next() {
 			return sql.ErrNoRows
 		}
-		return rows.Scan(&mode, &standard, &encoding)
+		return rows.Scan(&mode, &standard, &encoding, &bCompatibility, &sqlMode)
 	}); err != nil {
 		return err
 	}
-	g.caps, err = scriptCapabilities(mode, standard, encoding)
+	g.caps, err = scriptCapabilities(mode, standard, encoding, bCompatibility, sqlMode)
 	if err != nil {
 		return err
 	}
@@ -465,6 +471,8 @@ func (g *OpenGauss) ensureVersionTable() (err error) {
 		return fmt.Errorf("opengauss: migration state must be a permanent ordinary table")
 	}
 	query = `SELECT a.attname, a.atttypid::bigint, a.attnotnull,
+COALESCE(a.attidentity::text, ''),
+COALESCE((SELECT d.adgencol::text FROM pg_catalog.pg_attrdef d WHERE d.adrelid = a.attrelid AND d.adnum = a.attnum), ''),
 EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'p'
 AND pg_catalog.array_length(k.conkey, 1) = 1 AND a.attnum = ANY(k.conkey))
 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
@@ -482,15 +490,19 @@ func validateVersionColumns(rows *sql.Rows) error {
 		var name string
 		var oid int64
 		var notNull, primary bool
-		if err := rows.Scan(&name, &oid, &notNull, &primary); err != nil {
+		var identity, generated sql.NullString
+		if err := rows.Scan(&name, &oid, &notNull, &identity, &generated, &primary); err != nil {
 			return err
 		}
 		if name != "version" && name != "dirty" {
 			return fmt.Errorf("opengauss: unsupported additional migration state column %q", name)
 		}
-		valid := name == "version" && oid == 20 && primary || name == "dirty" && (oid == 20 || oid == 21 || oid == 23)
+		hasIdentity := identity.Valid && identity.String != ""
+		hasGenerated := generated.Valid && generated.String != ""
+		valid := (name == "version" && oid == 20 && primary || name == "dirty" && (oid == 20 || oid == 21 || oid == 23)) &&
+			!hasIdentity && !hasGenerated
 		if seen[name] || !notNull || !valid {
-			return fmt.Errorf("opengauss: state requires a BIGINT primary version and non-null integer dirty column")
+			return fmt.Errorf("opengauss: state requires a BIGINT primary version and non-null integer dirty column without identity or generated values")
 		}
 		seen[name] = true
 	}

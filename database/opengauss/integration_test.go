@@ -29,6 +29,7 @@ func TestIntegration(t *testing.T) {
 		databasetesting.Test(t, openTestDriver(t, raw), []byte("CREATE TABLE migrate_plus_probe(id BIGINT);"))
 	})
 	t.Run("native quoted identifiers", func(t *testing.T) { integrationQuotedIdentifiers(t, raw) })
+	t.Run("rejects identity migration state", func(t *testing.T) { integrationRejectsIdentityState(t, raw) })
 	t.Run("native compatibilityMode declaration", func(t *testing.T) { integrationCompatibilityDeclaration(t, raw) })
 	t.Run("native Drop dependencies", func(t *testing.T) { integrationDrop(t, raw) })
 	t.Run("session lock survives transactions and DDL", func(t *testing.T) { integrationSessionLock(t, raw) })
@@ -49,6 +50,50 @@ func integrationQuotedIdentifiers(t *testing.T, raw string) {
 	assertCount(t, g, table, 1)
 	if err := g.Drop(); err != nil {
 		t.Fatal(err)
+	}
+	if g.caps.mode == "B" {
+		if err := g.Run(strings.NewReader("SELECT \"a\\\"b\";\n# don't\nSELECT 1;")); err != nil {
+			t.Fatalf("B-mode double-quoted string or hash comment: %v", err)
+		}
+		for _, script := range []string{
+			"SELECT \"a\\\"b\"; COPY migrate_plus_missing FROM STDIN; -- \"",
+			"SELECT 1; # don't\nCOPY migrate_plus_missing FROM STDIN;\n# won't\nSELECT 2;",
+		} {
+			if err := g.Run(strings.NewReader(script)); err == nil || !strings.HasPrefix(err.Error(), "opengauss:") {
+				t.Fatalf("B-mode preflight accepted hidden COPY in %q: %v", script, err)
+			}
+		}
+	}
+	if g.caps.mode == "A" {
+		if err := g.Run(strings.NewReader("SELECT q'[x'; COPY migrate_plus_missing FROM STDIN; --]';")); err == nil || !strings.HasPrefix(err.Error(), "opengauss:") {
+			t.Fatalf("A-mode preflight treated q'[...]' as a quote and hid COPY: %v", err)
+		}
+	}
+}
+
+func integrationRejectsIdentityState(t *testing.T, raw string) {
+	g := openTestDriver(t, raw)
+	if err := g.exec("DROP TABLE " + g.versionTable() + " RESTRICT"); err != nil {
+		t.Fatal(err)
+	}
+	identityTable := "CREATE TABLE " + g.versionTable() + " (" +
+		quoteIdentifier(g.caps.mode, testColumnVersion) + " BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, " +
+		quoteIdentifier(g.caps.mode, "dirty") + " SMALLINT NOT NULL)"
+	if err := g.exec(identityTable); err != nil {
+		t.Fatalf("create identity state: %v", err)
+	}
+	defer func() {
+		if err := g.exec("DROP TABLE " + g.versionTable() + " RESTRICT"); err != nil {
+			t.Errorf("drop identity state: %v", err)
+		}
+	}()
+	d, err := database.Open(raw)
+	if err == nil {
+		_ = d.Close()
+		t.Fatal("accepted identity migration state")
+	}
+	if !strings.Contains(err.Error(), "state requires") {
+		t.Fatalf("identity state rejection = %v", err)
 	}
 }
 

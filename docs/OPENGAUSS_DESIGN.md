@@ -94,13 +94,18 @@ in dependency/release attribution.
 Initialization runs one metadata round trip resolving `pg_catalog.version()`,
 `current_database()`, `current_schema()`, `sql_compatibility`,
 `max_identifier_length`, `standard_conforming_strings`,
-`transaction_read_only` and `client_encoding`. It then requires:
+`transaction_read_only`, `client_encoding`, and the B-mode
+`dolphin.b_compatibility_mode` and `dolphin.sql_mode` settings from
+`pg_settings`. It then requires:
 
 - the product banner to identify openGauss (case-insensitive). A `gaussdb`
   banner is rejected with a pointer to the GaussDB driver; a PostgreSQL banner
   with a pointer to the upstream postgres driver;
 - a non-system target schema (`pg_*`, `information_schema` rejected);
-- A, B or PG `sql_compatibility` and UTF8 `client_encoding` for the SQL preflight;
+- A, B, C, D or PG `sql_compatibility` and UTF8 `client_encoding` for the SQL preflight;
+- for B mode, present and valid `dolphin.b_compatibility_mode` (`on` or `off`)
+  and `dolphin.sql_mode`. Missing or unknown values abort initialization or a
+  later refresh rather than guessing how quotes and `#` comments tokenize;
 - a writable session (`transaction_read_only` off);
 - the migrations table within the server identifier limit;
 - a resolvable `pg_namespace` OID for the target schema;
@@ -183,7 +188,9 @@ BIGINT NOT NULL PRIMARY KEY, <mode-quoted dirty> SMALLINT NOT NULL CHECK
 (<mode-quoted dirty> IN (0, 1)))`. An existing relation must be a
 permanent ordinary table (`relkind 'r'`, `relpersistence 'p'`); unlogged and
 temporary tables are rejected. Its `version`/`dirty` columns are validated by
-catalog type OIDs (BIGINT primary version, non-null integer dirty). `Version`
+catalog type OIDs (BIGINT primary version, non-null integer dirty) and must not
+be identity (`pg_attribute.attidentity`) or generated (`pg_attrdef.adgencol`)
+columns. `Version`
 rejects corrupt or multiple rows. `SetVersion` commits DELETE + conditional
 INSERT inside one transaction, writes dirty state before running each file,
 including dirty version -1, and discards the session when a commit is uncertain.
@@ -212,14 +219,26 @@ The preflight is lexical, not a SQL parser. It rejects NUL bytes, non-UTF8
 scripts, unterminated quotes/comments/dollar quotes, top-level COPY, psql/gsql
 backslash commands, `DELIMITER`, `SOURCE`, `SPOOL`, `PROMPT`, standalone `/`,
 and unquoted procedural bodies (`DECLARE`/`BEGIN` blocks outside native
-quoting). It understands nested comments, quoted identifiers, ordinary, escape
-and dollar-quoted strings, escape-string continuation across newlines and line
-comments, A-mode `q'...'` alternative quotes, and B-mode backtick identifiers
-with doubled-backtick escaping, using the session's live
-`standard_conforming_strings`. Backticks remain rejected in A, C, D and PG
-modes. A fuzz target covers the tokenizer. C and D use the standard
-double-quote and string framing above; real-server tests verified that framing
-and their C/D-specific SQL behavior through native SQL execution.
+quoting). It understands nested comments, double-quoted identifiers outside B
+mode, ordinary, escape and dollar-quoted strings, escape-string continuation
+across newlines and line comments, and B-mode backtick identifiers with
+doubled-backtick escaping, using the session's live
+`standard_conforming_strings`.
+
+B mode is lexically different: double quotes delimit strings, not identifiers.
+The preflight honors backslash escapes inside those strings only when the live
+`dolphin.sql_mode` contains `escape_quotes`, while doubled quotes remain valid
+in either setting. When the live `dolphin.b_compatibility_mode` is `on`, `#`
+starts a line comment; when it is `off`, `#` is not treated as a comment. This
+prevents a `\"` escape or `#` comment from hiding a top-level COPY from the
+guard. Backticks remain rejected in A, C, D and PG modes.
+
+OpenGauss 7.0.0 A mode does not implement Oracle `q'...'` or `nq'...'`
+alternative quoting: the server parses `q`/`nq` as identifiers or typed
+literals. The preflight therefore does not treat those forms as quoted strings,
+so statements after them remain visible to the COPY guard. C and D use the
+standard double-quote and string framing above. A fuzz target covers the
+tokenizer.
 
 Protocol tests exercise the go-opengauss client against an in-memory wire backend,
 covering idle, open and aborted transaction cleanup and subsequent session reuse.
@@ -277,13 +296,15 @@ passed in all five modes, covering upstream conformance, mode-quoted native
 scripts and identifiers, matching and mismatching `compatibilityMode`
 declarations, lock survival, durable state, defensive rollback, dirty
 force/down, timeout disposal, cross-schema dependency handling, catalog Drop
-including domains, and native type round trips. The standalone
-`cmd/migrate-test` B, C and D profiles each passed 247 cases with 0 failures and
-0 blocked cases; 20 conditional capability entries remained skipped, so the
-runner reports `complete=false` and exits 1, as it does for the other openGauss
-profiles. The acceptance fixtures use B-mode semantics where they differ from
-A/PG (`||` is logical OR, `CHAR(4)` is not padded, `TIMESTAMP` metadata reports
-with time zone); these are test expectations, not driver translations. C and D
+including domains, native type round trips, B-mode escaped double-quoted
+strings and `#` comments, rejection of COPY hidden by those forms, and
+rejection of identity state columns. The standalone `cmd/migrate-test` A, B, C,
+D and PG profiles each passed 247 cases with 0 failures and 0 blocked cases;
+conditional capability entries remained skipped (28 for A, 20 for the other
+modes), so the runner reports `complete=false` and exits 1, as designed. The
+acceptance type assertions use B-mode semantics where they differ from A/PG
+(`||` is logical OR, `CHAR(4)` is not padded, `TIMESTAMP` metadata reports with
+time zone); these are test expectations, not driver translations. C and D
 passed the PG-style fixtures and type assertions without mode-specific
 exceptions.
 
@@ -300,6 +321,9 @@ Inspected on 2026-12-15 and updated for the v0.3.0 upgrade on 2026-12-17:
 - openGauss server source: `src/gausskernel/storage/access/transam/xact.cpp`
   (`RequireTransactionChain` reports SQLSTATE `25P01` outside a transaction)
   and `src/common/backend/parser/scan.l` (`quotecontinue` retains escape mode).
+- live openGauss 7.0.0 probes for `dolphin.b_compatibility_mode`,
+  `dolphin.sql_mode`, B-mode double-quoted string escaping and `#` comments, and
+  for A-mode `q'...'`/`nq'...'` parsing.
 
 Real-server evidence now covers SHA256 authentication, SAVEPOINT probe and
 idle-session ROLLBACK behavior in A, B, C, D and PG modes, standalone `pgxc_node`

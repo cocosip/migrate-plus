@@ -1,6 +1,9 @@
 package opengauss
 
-import "testing"
+import (
+	"database/sql"
+	"testing"
+)
 
 func TestScriptPreflightPreservesNativeSQL(t *testing.T) {
 	for _, script := range []string{
@@ -9,7 +12,6 @@ func TestScriptPreflightPreservesNativeSQL(t *testing.T) {
 		`DO $$ BEGIN RAISE NOTICE 'COPY t FROM STDIN;'; END $$;`,
 		`CREATE FUNCTION f() RETURNS text AS $body$ BEGIN RETURN '\\copy;'; END; $body$ LANGUAGE plpgsql;`,
 		`SELECT E'escaped\'; COPY text;'; SELECT 1;`,
-		`SELECT q'[COPY t FROM STDIN; it''s fine]';`,
 		committedScript, "BEGIN TRANSACTION; SELECT 1; ROLLBACK;",
 		`SELECT (1 / 2); -- COPY t FROM STDIN`,
 	} {
@@ -42,6 +44,15 @@ func TestScriptPreflightUsesEffectiveStringEscaping(t *testing.T) {
 	}
 	if err := validateScript(script, capabilities{mode: "PG", standardStrings: true}); err == nil {
 		t.Fatal("accepted COPY after a standard-conforming string")
+	}
+}
+
+func TestScriptPreflightDoesNotTreatQAsAlternativeQuote(t *testing.T) {
+	for _, prefix := range []string{"q", "Q", "nq", "NQ"} {
+		script := "SELECT " + prefix + "'[x'; COPY items FROM STDIN; --]';"
+		if err := validateScript(script, capabilities{mode: "A", standardStrings: true}); err == nil {
+			t.Errorf("A mode treated %s'[...]' as a quote and hid COPY", prefix)
+		}
 	}
 }
 
@@ -90,6 +101,66 @@ func TestScriptPreflightQuotesIdentifiersByCompatibilityMode(t *testing.T) {
 		if err := validateScript("SELECT `items` FROM `t`;", capabilities{mode: mode, standardStrings: true}); err == nil {
 			t.Errorf("%s mode accepted backtick identifiers", mode)
 		}
+	}
+}
+
+func TestBCapabilitiesReadDolphinStringAndCommentSettings(t *testing.T) {
+	present := func(value string) sql.NullString { return sql.NullString{String: value, Valid: true} }
+	caps, err := scriptCapabilities("B", "on", "UTF8", present("on"), present("sql_mode_strict,escape_quotes"))
+	if err != nil || !caps.hashComments || !caps.escapeDoubleQuotes {
+		t.Fatalf("B default capabilities = %+v, %v", caps, err)
+	}
+	caps, err = scriptCapabilities("B", "on", "UTF8", present("off"), present("sql_mode_strict"))
+	if err != nil || caps.hashComments || caps.escapeDoubleQuotes {
+		t.Fatalf("B disabled settings = %+v, %v", caps, err)
+	}
+	for _, tc := range []struct {
+		bCompatibility, sqlMode sql.NullString
+	}{
+		{sql.NullString{}, sql.NullString{}},
+		{present("on"), sql.NullString{}},
+		{present("maybe"), present("escape_quotes")},
+	} {
+		if _, err := scriptCapabilities("B", "on", "UTF8", tc.bCompatibility, tc.sqlMode); err == nil {
+			t.Errorf("accepted invalid B settings %+v", tc)
+		}
+	}
+	// Non-B modes do not depend on the dolphin settings.
+	if _, err := scriptCapabilities("PG", "on", "UTF8", sql.NullString{}, sql.NullString{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBScriptPreflightUsesDoubleQuoteAndHashCommentSettings(t *testing.T) {
+	enabled := capabilities{mode: "B", standardStrings: true, hashComments: true, escapeDoubleQuotes: true}
+	for _, script := range []string{
+		`INSERT INTO t VALUES ("ab\"c");`,
+		`SELECT "a\"b"; SELECT 1;`,
+		"# don't\nSELECT 1;",
+		"SELECT 1; # don't\nSELECT 2;",
+	} {
+		if err := validateScript(script, enabled); err != nil {
+			t.Errorf("B mode rejected valid %q: %v", script, err)
+		}
+	}
+	for _, script := range []string{
+		"SELECT \"a\\\"b\"; COPY items FROM STDIN; -- \"",
+		"SELECT 1; # don't\nCOPY items FROM STDIN;\n# won't\nSELECT 2;",
+	} {
+		if err := validateScript(script, enabled); err == nil {
+			t.Errorf("B mode accepted COPY hidden by string/comment syntax: %q", script)
+		}
+	}
+
+	disabled := capabilities{mode: "B", standardStrings: true}
+	if err := validateScript(`SELECT "a""b";`, disabled); err != nil {
+		t.Errorf("B mode rejected doubled double quote: %v", err)
+	}
+	if err := validateScript(`SELECT "a\"b";`, disabled); err == nil {
+		t.Error("B mode accepted backslash-escaped quote without escape_quotes")
+	}
+	if err := validateScript("# don't\nSELECT 1;", disabled); err == nil {
+		t.Error("B mode treated # as a comment without b_compatibility_mode")
 	}
 }
 

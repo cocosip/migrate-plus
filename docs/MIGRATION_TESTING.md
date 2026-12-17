@@ -2,7 +2,7 @@
 
 `cmd/migrate-test` is the repository's standalone regression executable. It calls
 the production drivers and upstream migrate engine; it does not invoke `go test`.
-It embeds separate SQL fixtures for all 15 database/mode combinations and reads
+It embeds separate SQL fixtures for all 18 database/mode combinations and reads
 values and native column metadata through an independent observer connection.
 
 ## Configure and run

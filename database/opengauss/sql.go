@@ -73,10 +73,16 @@ func scriptToken(s string, i int, caps capabilities) (int, string, error) {
 		return len(s), "", nil
 	case strings.HasPrefix(s[i:], "/*"):
 		return commentEnd(s, i)
-	case caps.mode == "A" && (s[i] == 'q' || s[i] == 'Q') && i+2 < len(s) && s[i+1] == '\'':
-		return alternativeQuoteEnd(s, i)
+	case caps.mode == "B" && caps.hashComments && s[i] == '#':
+		if end := strings.IndexAny(s[i:], "\r\n"); end >= 0 {
+			return i + end + 1, "", nil
+		}
+		return len(s), "", nil
 	case s[i] == '\'' || s[i] == '"':
 		escaped := s[i] == '\'' && (!caps.standardStrings || (i > 0 && (s[i-1] == 'e' || s[i-1] == 'E') && (i < 2 || !identifierByte(s[i-2]))))
+		if s[i] == '"' && caps.mode == "B" {
+			escaped = caps.escapeDoubleQuotes
+		}
 		return quoteEnd(s, i, escaped)
 	case s[i] == '$':
 		if end, ok := dollarQuoteEnd(s, i); ok {
@@ -162,24 +168,6 @@ func continuedQuote(s string, start int) int {
 		}
 	}
 	return -1
-}
-
-func alternativeQuoteEnd(s string, start int) (int, string, error) {
-	delimiter := s[start+2]
-	switch delimiter {
-	case '[':
-		delimiter = ']'
-	case '(':
-		delimiter = ')'
-	case '{':
-		delimiter = '}'
-	case '<':
-		delimiter = '>'
-	}
-	if end := strings.Index(s[start+3:], string([]byte{delimiter, '\''})); end >= 0 {
-		return start + 3 + end + 2, "", nil
-	}
-	return 0, "", fmt.Errorf("opengauss: unterminated alternative quote")
 }
 
 func dollarQuoteEnd(s string, start int) (int, bool) {

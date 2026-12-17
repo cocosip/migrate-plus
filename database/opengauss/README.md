@@ -136,12 +136,18 @@ concatenation; `||` is logical OR there. The driver does not translate dialects
 or change server semantics.
 
 SQL files must contain valid UTF8. The limited lexical preflight uses the session's
-actual compatibility, `standard_conforming_strings` and `client_encoding` settings,
-refreshed before each nonempty file; non-UTF8 client encodings are rejected.
-It recognizes nested comments, double-quoted identifiers, B-mode backtick
-identifiers with doubled-backtick escaping, ordinary/escape/dollar strings
-(including escape-string continuation across newlines and line comments) and
-A-mode alternative quotes. It is not a complete SQL validator.
+actual compatibility, `standard_conforming_strings`, `client_encoding` and, for
+B mode, `dolphin.b_compatibility_mode` and `dolphin.sql_mode` settings, refreshed
+before each nonempty file; non-UTF8 client encodings and missing or invalid
+B-mode settings are rejected. It recognizes nested comments, double-quoted
+identifiers outside B mode, B-mode double-quoted strings honoring
+`escape_quotes`, backtick identifiers with doubled-backtick escaping, ordinary,
+escape and dollar strings (including escape-string continuation across newlines
+and line comments), and B-mode `#` line comments when
+`dolphin.b_compatibility_mode=on`. OpenGauss 7.0.0 A mode does not implement
+Oracle `q'...'`/`nq'...'` alternative quoting; those forms are tokenized as
+identifiers and typed literals, not as quoted strings. The preflight is not a
+complete SQL validator.
 Configure lexical settings before migration; scripts must not change their
 meaning while a file is being parsed. Avoid changing authentication, routing,
 database or lock ownership, including `DISCARD ALL` and advisory-unlock calls.
@@ -169,8 +175,9 @@ integer `dirty` (0/1), committed with transactional DELETE/INSERT, including
 dirty version -1. Empty history returns upstream NilVersion. A preexisting
 BOOLEAN dirty column is incompatible; invalid or multiple state rows fail.
 The state table must be a permanent ordinary table (`relpersistence='p'`) with
-a non-null BIGINT primary-key version and non-null integer dirty column.
-Unlogged and temporary tables are rejected. It is not converted automatically.
+a non-null BIGINT primary-key version and non-null integer dirty column; neither
+column may be an identity or generated column. Unlogged and temporary tables are
+rejected. It is not converted automatically.
 
 Do not assume atomic DDL across modes/builds. Earlier statements may already
 have committed when a file fails. Repair actual database state before upstream
@@ -224,7 +231,7 @@ in the same database for cross-schema dependency checks; the account needs
 sufficient privileges in both schemas. Tests must not run concurrently on
 those schemas. Each compatibility mode is a database-level property, so run
 the suite once per mode against separate disposable databases. Optionally set
-`MIGRATE_PLUS_OPENGAUSS_TEST_MODE=A|B|PG` to fail if the connected server mode
+`MIGRATE_PLUS_OPENGAUSS_TEST_MODE=A|B|C|D|PG` to fail if the connected server mode
 differs from the expected mode.
 
 Record exact server build, mode, topology and TLS settings when running these
@@ -234,10 +241,11 @@ tests. On 2026-12-17 the suite passed against single-node openGauss 7.0.0
 It covered the upstream conformance suite, mode-quoted scripts and identifiers,
 matching and mismatching `compatibilityMode` declarations, state durability,
 locking, timeout disposal, dirty force/down, defensive rollback, Drop including
-domains, and cross-schema dependencies. The `cmd/migrate-test` B, C and D
-profiles each passed 247 cases with 0 failures and 0 blocked cases; 20
-conditional capability entries remained skipped, so the runner still reports
-`complete=false` and exits 1, as it does for other openGauss profiles. Earlier
-PG and A runs used TLS with `sslmode=require`; the five-mode run recorded here
-used `sslmode=disable`. SM3 authentication, distributed locking, failover and
-other server builds remain unverified.
+domains, cross-schema dependencies, B-mode escaped double-quoted strings and
+`#` comments, hidden COPY rejection, and rejection of identity state columns.
+The `cmd/migrate-test` A, B, C, D and PG profiles each passed 247 cases with 0
+failures and 0 blocked cases; conditional capability entries remained skipped
+(28 for A, 20 for the other modes), so the runner still reports `complete=false`
+and exits 1, as designed. Earlier PG and A runs used TLS with `sslmode=require`;
+the five-mode run recorded here used `sslmode=disable`. SM3 authentication,
+distributed locking, failover and other server builds remain unverified.

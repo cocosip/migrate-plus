@@ -8,7 +8,7 @@ import (
 )
 
 func emptyObjects() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"classid", "id", "name", "object_kind", "args"})
+	return sqlmock.NewRows([]string{"classid", "id", testColumnName, "object_kind", "args"})
 }
 
 func emptyDependencies() *sqlmock.Rows {

@@ -84,8 +84,10 @@ func nativeRunDriver(t *testing.T, scriptStatus byte) (*OpenGauss, *atomic.Int32
 						{Name: []byte("mode"), DataTypeOID: 25, DataTypeSize: -1},
 						{Name: []byte("standard"), DataTypeOID: 25, DataTypeSize: -1},
 						{Name: []byte("encoding"), DataTypeOID: 25, DataTypeSize: -1},
+						{Name: []byte("b_compatibility"), DataTypeOID: 25, DataTypeSize: -1},
+						{Name: []byte("sql_mode"), DataTypeOID: 25, DataTypeSize: -1},
 					}})
-					backend.Send(&gaussdbproto.DataRow{Values: [][]byte{[]byte("PG"), []byte("on"), []byte("UTF8")}})
+					backend.Send(&gaussdbproto.DataRow{Values: [][]byte{[]byte("PG"), []byte("on"), []byte("UTF8"), nil, nil}})
 					backend.Send(&gaussdbproto.CommandComplete{CommandTag: []byte("SELECT 1")})
 				case transactionProbeSQL:
 					if status == 'I' {
