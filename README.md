@@ -169,6 +169,8 @@ Install the CLI from source with:
 go install github.com/cocosip/migrate-plus/cmd/migrate-plus@latest
 ```
 
+The cumulative release history is in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
 Design documentation: [project architecture](docs/DESIGN.md),
 [Oracle driver](docs/ORACLE_DESIGN.md), [DM driver](docs/DM_DESIGN.md),
 [GaussDB driver](docs/GAUSSDB_DESIGN.md),
