@@ -3,7 +3,7 @@
 **Status: implemented, included in the distributed CLI, and exercised against a
 real server.** The standalone `cmd/migrate-test` runner passed all applicable
 cases against OceanBase 4.4.2.2 in MySQL and Oracle tenants on 2026-12-17 with
-`go-oceanbase v0.4.2`;
+`go-oceanbase v0.5.0`;
 skipped capabilities remain explicit, so coverage is still incomplete.
 OceanBase 4.4.2.2 is verification evidence, not a fixed-version restriction:
 the driver has no release-number gate and detects the tenant mode from native
@@ -11,7 +11,7 @@ server metadata. Other builds and OBProxy paths remain unverified.
 See the [design](../../docs/OCEANBASE_DESIGN.md) for decisions and evidence.
 
 The package implements upstream `database.Driver` using
-`github.com/cocosip/go-oceanbase v0.4.2`. Consumers keep using
+`github.com/cocosip/go-oceanbase v0.5.0`. Consumers keep using
 `github.com/golang-migrate/migrate/v4` and import this package to register
 `oceanbase`. The Oracle, DM, GaussDB, openGauss and KingbaseES drivers remain
 separate packages.
@@ -43,7 +43,7 @@ it is rejected. Database auto-creation and explicitly read-only routing are
 rejected. Configure native TLS, credentials and transport policies as appropriate
 through the native connector; this package does not add TLS defaults.
 The native `commitTimeout` option bounds the transaction `COMMIT` exchange
-(default 10 seconds in v0.4.2). State `COMMIT` is bounded by the `BeginTx`
+(default 10 seconds in v0.5.0). State `COMMIT` is bounded by the `BeginTx`
 context, so a configured `StatementTimeout` also applies, and by native
 `commitTimeout`; whichever expires first discards the session on timeout.
 

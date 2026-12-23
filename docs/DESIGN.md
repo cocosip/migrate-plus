@@ -27,7 +27,7 @@ listed in [Driver designs](#10-driver-designs).
 | Item | Decision |
 |---|---|
 | Module | `github.com/cocosip/migrate-plus` |
-| Go | Minimum `go 1.26.0`; CI uses Go 1.27.x |
+| Go | Minimum `go 1.27.0`; CI uses Go 1.27.x |
 | Lint | golangci-lint v2.14.0, aligned with the local installation |
 | License | MIT, copyright 2026 cocosip; derived CLI notices are separate |
 | Upstream dependency | `github.com/golang-migrate/migrate/v4 v4.20.1` |

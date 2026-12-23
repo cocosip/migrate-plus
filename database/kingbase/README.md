@@ -2,7 +2,7 @@
 
 Native KingbaseES driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-kingbase v0.2.1`](https://github.com/cocosip/go-kingbase/tree/v0.2.1).
+[`github.com/cocosip/go-kingbase v0.3.0`](https://github.com/cocosip/go-kingbase/tree/v0.3.0).
 The driver registers `kingbase` and has been exercised against KingbaseES
 V009R001C010 (V9R1C10) in all four compatibility modes (`oracle`, `mysql`, `pg`
 and `sqlserver`) over TLS with disposable schemas. See the

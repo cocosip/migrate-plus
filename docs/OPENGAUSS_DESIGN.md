@@ -48,17 +48,17 @@ the upstream postgres driver.
 
 ## 2. Dependency findings and version policy
 
-The dependency was upgraded on 2026-12-17 to the user-selected client
+The dependency was last upgraded on 2026-12-23 to the user-selected client
 [`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss)
-at `v0.3.1` (revision `faff7f2188e3a4378385f7c0e77434029f2eef7b`). It was
+at `v0.4.0` (revision `9a67bd36b2c2b7e2465107c04e9e7821a770ae99`). It was
 switched on 2026-12-15 from the earlier lib/pq-based connector, which is no
-longer used.
+longer used. v0.4.0 raises only the Go baseline to 1.27.0.
 
 | Item | Source finding / design decision |
 |---|---|
 | Repository | `cocosip/go-opengauss` (github) |
 | Declared module | `github.com/cocosip/go-opengauss` |
-| Pinned dependency | `github.com/cocosip/go-opengauss v0.3.1` |
+| Pinned dependency | `github.com/cocosip/go-opengauss v0.4.0` |
 | Native package name | `opengauss` (imported as `opq`) |
 | Connector API | `NewConnector(dsn)` / `ParseDSN(dsn)` / `NewConnectorFromConfig(Config)` + `sql.OpenDB` |
 | URL parsing | `ParseDSN` accepts `postgres://`, `postgresql://`, `opengauss://` |
@@ -66,10 +66,10 @@ longer used.
 | Identifier quoting on the client | Exported `QuoteIdentifier` still emits standard double quotes; mode-aware quoting (`B` backticks, `U&"..."` for B names containing a backtick, others double quotes) is internal to the client's CopyIn and Listener paths |
 | SQL driver registration | `opengauss` (not relied upon) |
 | Parameters | Positional `$1`, `$2`, ... |
-| Client baseline | `go.mod`: Go 1.26.0; native openGauss wire protocol 3.51 |
+| Client baseline | `go.mod`: Go 1.27.0; native openGauss wire protocol 3.51 |
 | License | MIT (`Copyright (c) 2026 The go-opengauss Authors`) |
 
-The v0.3.1 client uses a `U&"..."` identifier for a B-mode name containing a
+The v0.4.0 client uses a `U&"..."` identifier for a B-mode name containing a
 backtick because B-mode backtick syntax cannot escape one. It is not a SQL
 dialect translator: `$n` placeholders remain unchanged in every mode and
 ordinary SQL is passed through. Its recorded live acceptance covers openGauss
@@ -81,11 +81,11 @@ names containing backticks. The migration driver separately verified C and D
 against openGauss 7.0.0 as recorded below.
 
 The client is pure Go with no external module dependencies: its `go.mod`
-contains only the module path and Go 1.26.0 directive. It implements openGauss
+contains only the module path and Go 1.27.0 directive. It implements openGauss
 authentication (SHA256, MD5-SHA256, SM3, MD5 and cleartext), TLS and COPY
 without cgo. The client resolves through the default Go module proxy and
 checksum database; no `replace` or `GOPRIVATE` configuration is required. Keep
-the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
+the project's Go 1.27 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
 Implementation replaces the pinned dependency and runs `go mod tidy`; unrelated
 dependency upgrades are outside this change. Preserve the client's MIT notice
 in dependency/release attribution.
@@ -319,7 +319,9 @@ exceptions.
 
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-12-15 and updated for the current v0.3.1 dependency on 2026-12-17:
+Inspected on 2026-12-15 and updated for the v0.3.1 dependency on 2026-12-17;
+the v0.4.0 bump on 2026-12-23 was checked against its changelog and `go.mod`
+(Go baseline 1.27.0 only):
 
 - go-opengauss repository README and source at `v0.3.1` (module path,
   `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,

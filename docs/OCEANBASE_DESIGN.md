@@ -31,10 +31,10 @@ server/proxy combinations.
 
 ## 2. Dependency
 
-`github.com/cocosip/go-oceanbase v0.4.2`, pinned with no local `replace`. It is a
+`github.com/cocosip/go-oceanbase v0.5.0`, pinned with no local `replace`. It is a
 pure-Go client speaking the native protocol, with native server metadata,
 `sql.Out` bindings for Oracle PL/SQL and negotiated multi-statements. Version
-v0.4.2 bounds transaction `COMMIT` with the `BeginTx` context and a configurable
+v0.5.0 bounds transaction `COMMIT` with the `BeginTx` context and a configurable
 `commitTimeout` (default 10 seconds). The client contains no lock logic;
 `DBMS_LOCK` and `GET_LOCK` are server features called through ordinary SQL.
 The client's own Oracle live report (OceanBase 4.4.2.2,

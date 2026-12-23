@@ -52,7 +52,7 @@ functions or locking package fail initialization with an actionable error.
 
 At implementation time, run the requested `go get -t -u ./...` and
 `go mod tidy` after adding the client; inspect the resulting direct and
-transitive dependency changes. Keep the existing Go 1.26 minimum and Go 1.27 CI.
+transitive dependency changes. Keep the existing Go 1.27 minimum and Go 1.27 CI.
 The inspected archive has no LICENSE file and its Go files carry Dameng
 copyright notices. Keep dependency provenance distinct from this project's MIT
 license; document available dependency terms rather than attributing MIT to it.

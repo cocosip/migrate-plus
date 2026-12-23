@@ -2,7 +2,7 @@
 
 Native openGauss driver for `github.com/golang-migrate/migrate/v4`, using the
 pure-Go client
-[`github.com/cocosip/go-opengauss v0.3.1`](https://github.com/cocosip/go-opengauss/tree/v0.3.1).
+[`github.com/cocosip/go-opengauss v0.4.0`](https://github.com/cocosip/go-opengauss/tree/v0.4.0).
 The driver has been exercised against single-node openGauss 7.0.0 (build
 2397a86f) in PG, A, B, C and D modes with disposable schemas. That build is
 verification evidence, not a fixed-version requirement: the driver has no
@@ -29,7 +29,7 @@ dedicated schema first. `sql_compatibility` is fixed for the database, so target
 a database created with the desired mode. The native client's
 `compatibilityMode` / `compatibility_mode` DSN setting (for example
 `compatibilityMode=B`) may declare that mode for early validation by
-go-opengauss v0.3.1; it does not change the server. The migration driver always
+go-opengauss v0.4.0; it does not change the server. The migration driver always
 uses the server-reported mode and accepts only A, B, C, D and PG. Native TLS/`sslmode`,
 certificate, connection-timeout, service and application-name settings follow
 the client. URL-encode passwords and query values. The client also accepts

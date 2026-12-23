@@ -43,9 +43,9 @@ any claim beyond the tested server builds, modes and topologies.
 |---|---|
 | Repository | `cocosip/go-kingbase` (GitHub) |
 | Module / package | `github.com/cocosip/go-kingbase`, package `kingbase` (imported as `kb`) |
-| Pinned dependency | `v0.2.1`, revision `3e9138f1070b57f1d64e80c22285976444a96e06` |
+| Pinned dependency | `v0.3.0`, revision `e7157442bef48c0b747bad569db2aa62bcff1437` |
 | License | Apache-2.0, `NOTICE` copyright 2026 The go-kingbase Authors; see [third-party notices](../THIRD_PARTY_NOTICES.md) |
-| Go baseline | `go 1.26.0`, standard library only (no external module dependencies) |
+| Go baseline | `go 1.27.0`, standard library only (no external module dependencies) |
 | Connector API | `kb.ParseConfig(dsn)` / `kb.NewConnector(cfg)` + `sql.OpenDB`; the native `kingbase` SQL driver registration is not used |
 | DSN grammar | URL (`kingbase://`, `postgres://`, `postgresql://`) and libpq key=value; our `Open` accepts only `kingbase://` |
 | TLS | `sslmode` defaults to `require`; explicit `disable` is required for plaintext; no fallback |
@@ -56,7 +56,7 @@ any claim beyond the tested server builds, modes and topologies.
 | Batches | One query string may carry several statements; a statement without arguments uses the simple-query path |
 
 `go-kingbase` is pinned without a local `replace` or `GOPRIVATE`. Keep the
-project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds. The
+project's Go 1.27 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds. The
 client's Apache-2.0 license and NOTICE are recorded in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); client source is consumed
 as a Go module dependency rather than copied into this repository.

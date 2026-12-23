@@ -75,7 +75,7 @@ release; do not follow an unpinned branch. If a required client bug fix is found
 review and pin a specific newer release or pseudo-version with a regression
 case, rather than silently changing client implementations.
 
-Keep the project's Go 1.26 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
+Keep the project's Go 1.27 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds.
 Source inspection is not a substitute for those builds. Implementation
 adds the pinned dependency and runs `go mod tidy`; unrelated dependency upgrades
 are outside this change. Preserve the client's MIT notice in dependency/release
