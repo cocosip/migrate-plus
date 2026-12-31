@@ -116,7 +116,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## OceanBase Go client dependency
 
 `database/oceanbase` imports
-[`github.com/cocosip/go-oceanbase v0.5.0`](https://github.com/cocosip/go-oceanbase/tree/v0.5.0).
+[`github.com/cocosip/go-oceanbase v0.5.1`](https://github.com/cocosip/go-oceanbase/tree/v0.5.1).
 Its module archive includes an MIT license, copyright 2026 go-oceanbase
 contributors. Client source is used as a Go module dependency rather than copied
 into this repository.
@@ -165,8 +165,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## openGauss Go client dependency
 
 `database/opengauss` imports
-[`github.com/cocosip/go-opengauss v0.4.0`](https://github.com/cocosip/go-opengauss/tree/v0.4.0),
-revision `9a67bd36b2c2b7e2465107c04e9e7821a770ae99`. The client is a pure-Go
+[`github.com/cocosip/go-opengauss v0.5.0`](https://github.com/cocosip/go-opengauss/tree/v0.5.0),
+revision `f8db45c5703c391dd8e0d9b88282390a5f1a33b0`. The client is a pure-Go
 openGauss driver speaking the native wire protocol. Client source is used as a
 Go module dependency rather than copied into this repository. Its module
 archive includes this license:
@@ -191,8 +191,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## KingbaseES Go client dependency
 
 database/kingbase imports
-[github.com/cocosip/go-kingbase v0.3.0](https://github.com/cocosip/go-kingbase/tree/v0.3.0),
-revision e7157442bef48c0b747bad569db2aa62bcff1437. The client is a pure-Go
+[github.com/cocosip/go-kingbase v0.4.0](https://github.com/cocosip/go-kingbase/tree/v0.4.0),
+revision b315bd15b9eb690cfef4a48dd9a46f76a74d2619. The client is a pure-Go
 KingbaseES driver speaking the PG-derived wire protocol. Client source is used
 as a Go module dependency rather than copied into this repository. Its module
 archive includes this NOTICE and license:

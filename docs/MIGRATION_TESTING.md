@@ -97,8 +97,8 @@ OceanBase Oracle-mode inventory ignores the `DATABASE` self row and
 
 ## Coverage and results
 
-[The coverage contract](MIGRATION_TEST_COVERAGE.md) describes the inventory. The
-executable manifest is emitted by `-list`. Cases include all four constructors,
+The executable manifest emitted by `-list` describes the inventory and each
+profile's expected applicability. Cases include all four constructors,
 Up/Down/Steps/Migrate/Run/Version/Force/Drop/Close, dirty-state recovery, source
 errors, prefetch and graceful stop, history compatibility/corruption, locks,
 deadlines, SQL framing, procedures, transactions, constraints and dependencies.

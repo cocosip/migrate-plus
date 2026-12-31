@@ -102,7 +102,9 @@ migrate-plus/
 │   ├── GAUSSDB_DESIGN.md          # GaussDB-specific driver design
 │   ├── OPENGAUSS_DESIGN.md        # openGauss-specific driver design
 │   ├── OCEANBASE_DESIGN.md        # OceanBase-specific driver design
-│   └── KINGBASE_DESIGN.md         # KingbaseES-specific driver design
+│   ├── KINGBASE_DESIGN.md         # KingbaseES-specific driver design
+│   ├── MIGRATION_TESTING.md       # Real-server regression runner guide
+│   └── changelog.md               # Release history
 └── .github/workflows/ci.yml
 ```
 
@@ -258,8 +260,9 @@ remains a separate acceptance item.
 
 ## 9. Testing and CI
 
-M1 tests CLI help/build-version/create behavior and command failure without a
-database. There are no tests that only revalidate the upstream migration engine.
+Unit tests cover CLI help/build-version/create behavior and command failure
+without a database. There are no tests that only revalidate the upstream
+migration engine.
 
 GitHub Actions runs Go 1.27.x native builds and tests on Linux/Windows/macOS,
 verifies module integrity, and compiles integration tests without a database.

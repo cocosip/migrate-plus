@@ -43,7 +43,7 @@ any claim beyond the tested server builds, modes and topologies.
 |---|---|
 | Repository | `cocosip/go-kingbase` (GitHub) |
 | Module / package | `github.com/cocosip/go-kingbase`, package `kingbase` (imported as `kb`) |
-| Pinned dependency | `v0.3.0`, revision `e7157442bef48c0b747bad569db2aa62bcff1437` |
+| Pinned dependency | `v0.4.0`, revision `b315bd15b9eb690cfef4a48dd9a46f76a74d2619` |
 | License | Apache-2.0, `NOTICE` copyright 2026 The go-kingbase Authors; see [third-party notices](../THIRD_PARTY_NOTICES.md) |
 | Go baseline | `go 1.27.0`, standard library only (no external module dependencies) |
 | Connector API | `kb.ParseConfig(dsn)` / `kb.NewConnector(cfg)` + `sql.OpenDB`; the native `kingbase` SQL driver registration is not used |
@@ -52,7 +52,7 @@ any claim beyond the tested server builds, modes and topologies.
 | Compatibility mode | `compatibilityMode=auto\|pg\|oracle\|mysql\|sqlserver` (aliases such as `compatibility_mode`, `mode`, `database_mode`) declares client semantics and is verified by the client against server evidence; it never changes the server |
 | Server metadata | `ConnectionMetadata(*sql.Conn)` exposes configured/effective mode, verification and raw version diagnostics |
 | Errors | `*kb.Error` carries `Code`, `Severity`, `SeverityNonLocal` and protocol fields; `*kb.UncertainError` marks a sent command whose outcome is unknown |
-| Placeholders | `?` is rewritten to `$n` by the client in every mode; `sql.Out` and other client features exist but are not used by the migration driver |
+| Placeholders | `?` is rewritten to `$n` by the client in every mode; PG mode also binds `:n` positional placeholders in occurrence order and `$name` named placeholders, while compatibility modes keep native `:n`/`@var` pass-through; `sql.Out` and other client features exist but are not used by the migration driver |
 | Batches | One query string may carry several statements; a statement without arguments uses the simple-query path |
 
 `go-kingbase` is pinned without a local `replace` or `GOPRIVATE`. Keep the
@@ -60,6 +60,10 @@ project's Go 1.27 minimum, Go 1.27 CI and `CGO_ENABLED=0` builds. The
 client's Apache-2.0 license and NOTICE are recorded in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); client source is consumed
 as a Go module dependency rather than copied into this repository.
+The v0.4.0 bump on 2026-12-31 adds PG-mode `:n`/`$name` placeholder handling,
+live TLS acceptance for `require`, `verify-ca` and `verify-full` with client
+certificate material, and offline regression cases; the migration driver uses
+`?` placeholders and requires no source changes.
 
 ## 3. Connection, URL and ownership
 
@@ -314,9 +318,16 @@ behavior beyond the lock tests, compatibility-only dictionary objects outside
 `pg_catalog`, and the skipped/not_applicable acceptance capabilities listed in
 the reports. Unit tests alone do not establish real-server compatibility.
 
+The v0.4.0 dependency update was validated by repository build, unit tests and
+golangci-lint, and the client's documented live TLS acceptance now covers
+`verify-full`; no new real-server migration-driver run was performed for that
+bump, so the integration and acceptance counts above remain evidence from the
+earlier client versions recorded with them.
+
 ## 10. Sources and unresolved evidence
 
-Inspected on 2026-12-16:
+The dependency was updated to v0.4.0 on 2026-12-31 after checking its changelog
+and module metadata. Inspected on 2026-12-16:
 
 - `go-kingbase` repository README, `docs/go-driver-usage.md`, `config.go`,
   `mode.go`, `identity.go`, `errors.go`, `connector.go`, `placeholders.go`,

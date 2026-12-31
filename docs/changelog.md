@@ -8,6 +8,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-12-31
+
+### Changed
+
+- Upgrade `github.com/cocosip/go-kingbase` to v0.4.0,
+  `github.com/cocosip/go-oceanbase` to v0.5.1 and
+  `github.com/cocosip/go-opengauss` to v0.5.0; refresh `go.sum` and align
+  documentation with the updated clients.
+- Move the changelog to `docs/changelog.md` and remove the stale migration
+  coverage contract document.
+
+### Build
+
+- Recheck dependencies with `go get -t -u` and `go mod tidy`; build, unit tests
+  and golangci-lint pass. No new real-server acceptance run was performed for
+  this dependency-only release; upstream client validation is recorded in each
+  client's changelog.
+
 ## [v0.4.0] - 2026-12-23
 
 ### Changed
@@ -207,7 +225,8 @@ and this project adheres to
 - Validate existing migration history, preflight DM object dependencies,
   preserve external Oracle constraints and bound initialization lock waits.
 
-[Unreleased]: https://github.com/cocosip/migrate-plus/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/cocosip/migrate-plus/compare/v0.4.1...HEAD
+[v0.4.1]: https://github.com/cocosip/migrate-plus/compare/v0.4.0...v0.4.1
 [v0.4.0]: https://github.com/cocosip/migrate-plus/compare/v0.3.1...v0.4.0
 [v0.3.1]: https://github.com/cocosip/migrate-plus/compare/v0.3.0...v0.3.1
 [v0.3.0]: https://github.com/cocosip/migrate-plus/compare/v0.2.2...v0.3.0

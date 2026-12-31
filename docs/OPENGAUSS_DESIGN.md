@@ -48,17 +48,19 @@ the upstream postgres driver.
 
 ## 2. Dependency findings and version policy
 
-The dependency was last upgraded on 2026-12-23 to the user-selected client
+The dependency was upgraded on 2026-12-31 to the user-selected client
 [`github.com/cocosip/go-opengauss`](https://github.com/cocosip/go-opengauss)
-at `v0.4.0` (revision `9a67bd36b2c2b7e2465107c04e9e7821a770ae99`). It was
+at `v0.5.0` (revision `f8db45c5703c391dd8e0d9b88282390a5f1a33b0`). It was
 switched on 2026-12-15 from the earlier lib/pq-based connector, which is no
-longer used. v0.4.0 raises only the Go baseline to 1.27.0.
+longer used. v0.5.0 exports `Config.Passfile` and `Config.SSLPassword`, fixes
+the MD5-SHA256 (request 11) authentication proof, and broadens offline and live
+coverage; the module remains standard-library only with a Go 1.27.0 baseline.
 
 | Item | Source finding / design decision |
 |---|---|
 | Repository | `cocosip/go-opengauss` (github) |
 | Declared module | `github.com/cocosip/go-opengauss` |
-| Pinned dependency | `github.com/cocosip/go-opengauss v0.4.0` |
+| Pinned dependency | `github.com/cocosip/go-opengauss v0.5.0` |
 | Native package name | `opengauss` (imported as `opq`) |
 | Connector API | `NewConnector(dsn)` / `ParseDSN(dsn)` / `NewConnectorFromConfig(Config)` + `sql.OpenDB` |
 | URL parsing | `ParseDSN` accepts `postgres://`, `postgresql://`, `opengauss://` |
@@ -69,12 +71,13 @@ longer used. v0.4.0 raises only the Go baseline to 1.27.0.
 | Client baseline | `go.mod`: Go 1.27.0; native openGauss wire protocol 3.51 |
 | License | MIT (`Copyright (c) 2026 The go-opengauss Authors`) |
 
-The v0.4.0 client uses a `U&"..."` identifier for a B-mode name containing a
+The v0.5.0 client uses a `U&"..."` identifier for a B-mode name containing a
 backtick because B-mode backtick syntax cannot escape one. It is not a SQL
 dialect translator: `$n` placeholders remain unchanged in every mode and
 ordinary SQL is passed through. Its recorded live acceptance covers openGauss
-7.0.0 in PG, A and B modes; C and D remain unverified in the client's own live
-suite. The migration driver does not rely on the client's static
+7.0.0 in PG, A, B, C and D modes (31-function suite run on 2026-12-30),
+including MD5, MD5-SHA256 and SM3 authentication and mutual TLS. The migration
+driver does not rely on the client's static
 `QuoteIdentifier` for generated state or Drop SQL; it owns mode-aware quoting
 for all of its generated SQL, matching the client's `U&"..."` rule for B-mode
 names containing backticks. The migration driver separately verified C and D
@@ -285,8 +288,8 @@ Delivered with this design:
 - CLI composition: blank import and doc comment in `cmd/migrate-plus/main.go`,
   registry and composed-help tests in `cmd/migrate-plus/main_test.go`;
 - documentation: this design, the package README, root `README.md`,
-  `docs/DESIGN.md`, `docs/MIGRATION_TEST_COVERAGE.md`,
-  `docs/MIGRATION_TESTING.md`, `THIRD_PARTY_NOTICES.md`, and the GaussDB
+  `docs/DESIGN.md`, `docs/MIGRATION_TESTING.md`, `docs/changelog.md`,
+  `THIRD_PARTY_NOTICES.md`, and the GaussDB
   documents' openGauss scope statements updated to point here;
 - repository checks: `go build ./...`, `go test ./... -count=1`,
   `golangci-lint run ./...`, `git diff --check`, and a `CGO_ENABLED=0` build,
@@ -317,11 +320,18 @@ time zone); these are test expectations, not driver translations. C and D
 passed the PG-style fixtures and type assertions without mode-specific
 exceptions.
 
+The v0.5.0 dependency update was validated by repository build, unit tests and
+golangci-lint; the client's own 2026-12-30 live suite covers all five modes. No
+new real-server migration-driver run was performed for that bump, so the
+five-mode integration and acceptance results above remain evidence from the
+2026-12-17 run (including after the earlier v0.3.1 upgrade).
+
 ## 10. Sources and unresolved evidence
 
 Inspected on 2026-12-15 and updated for the v0.3.1 dependency on 2026-12-17;
-the v0.4.0 bump on 2026-12-23 was checked against its changelog and `go.mod`
-(Go baseline 1.27.0 only):
+the v0.4.0 bump on 2026-12-23 and v0.5.0 bump on 2026-12-31 were checked
+against each release's changelog and `go.mod` (Go 1.27.0 baseline, no external
+dependencies):
 
 - go-opengauss repository README and source at `v0.3.1` (module path,
   `sql.Register` name, `NewConnector`/`ParseDSN`/`NewConnectorFromConfig`,

@@ -3,10 +3,12 @@
 Status: implemented and included in the distributed CLI. Unit tests use sqlmock.
 The standalone `cmd/migrate-test` acceptance runner has been run against
 OceanBase 4.4.2.2 direct connections in MySQL and Oracle tenants on 2026-12-17
-with `go-oceanbase v0.4.2` and zero fail/blocked cases; skipped capabilities
-remain explicit. Opt-in integration tests `TestIntegrationMySQL` and
-`TestIntegrationOracle` also passed against that build on the same date. Proxy
-paths, other server versions and
+with zero fail/blocked cases; skipped capabilities remain explicit. Opt-in
+integration tests `TestIntegrationMySQL` and `TestIntegrationOracle` also
+passed against that build on the same date. The pinned client is now
+`go-oceanbase v0.5.1`; its upstream live validation covers direct TLS and
+single-node ODP in both modes, but this driver has not been rerun against a
+server for that client version. ODP/proxy paths, other server versions and
 uncovered capabilities remain uncertified.
 This document extends [the project architecture](DESIGN.md). Connection examples,
 account setup and test commands belong to the [OceanBase driver guide](../database/oceanbase/README.md).
@@ -31,15 +33,20 @@ server/proxy combinations.
 
 ## 2. Dependency
 
-`github.com/cocosip/go-oceanbase v0.5.0`, pinned with no local `replace`. It is a
+`github.com/cocosip/go-oceanbase v0.5.1`, pinned with no local `replace`. It is a
 pure-Go client speaking the native protocol, with native server metadata,
 `sql.Out` bindings for Oracle PL/SQL and negotiated multi-statements. Version
-v0.5.0 bounds transaction `COMMIT` with the `BeginTx` context and a configurable
-`commitTimeout` (default 10 seconds). The client contains no lock logic;
-`DBMS_LOCK` and `GET_LOCK` are server features called through ordinary SQL.
-The client's own Oracle live report (OceanBase 4.4.2.2,
-direct connection) passed PL/SQL OUT binds, procedures, cancellation and XA but
-does not exercise `DBMS_LOCK`.
+v0.5.1 keeps bounded transaction `COMMIT` (via the `BeginTx` context and a
+configurable `commitTimeout`, default 10 seconds), bounds streamed parameter
+commands on explicit `user@tenant#cluster` routes with negotiated OB20, gives
+metadata dictionary probes independent deadlines, and rejects ODP
+administration (`root@proxysys`) sessions as outside tenant SQL scope. The
+client contains no lock logic; `DBMS_LOCK` and `GET_LOCK` are server features
+called through ordinary SQL. The client's own live validation (2026-12-30)
+covers direct TLS and single-node ODP in both modes across its 76 acceptance
+scenarios, but does not exercise `DBMS_LOCK`. The migration driver's 2026-12-17
+acceptance run used the then-pinned client v0.4.2; no real-server rerun was
+performed for v0.5.1.
 
 ## 3. Connection, ownership and session invariants
 

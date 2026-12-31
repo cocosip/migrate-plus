@@ -28,9 +28,9 @@ available from upstream.
 | `oracle` | Oracle Database; user SQL must follow the target server's Oracle dialect | `github.com/sijms/go-ora/v2 v2.9.0` | Supported baseline is Oracle **10.2+** (go-ora's documented baseline). Initialization checks the server version and `COMPATIBLE`, selecting only capabilities that differ between releases (such as 30-byte versus 128-byte migration-table names). Verified on Oracle Database 19c Enterprise Edition 19.0.0.0.0 (2026-12-17); other releases are not individually certified. |
 | `dm` | DM8 native, Oracle, MySQL and PostgreSQL compatibility modes (`COMPATIBLE_MODE` 0, 2, 4 and 7); metadata, SQL and locking are DM-native | `gitee.com/chunanyong/dm v1.8.23` | Targets DM8 across builds, not one fixed build. Verified on DM8 DB Version `0x7000d` (build `03134284368-20260318-318144-20149`) in native and Oracle modes; MySQL and PostgreSQL server modes are implemented but not server-verified here. DM7 is outside the DM8 target scope; cluster/failover-wide locking is unverified. |
 | `gaussdb` | Huawei GaussDB native A and PG compatibility modes; writable UTF8 sessions without distributed coordinators | `github.com/HuaweiCloudDeveloper/gaussdb-go v1.0.0-rc1` | GaussDB **2.x+** is the client library's documented baseline, not a fixed-release pin. Initialization gates on the negotiated A/PG mode and coordinator topology. No Huawei GaussDB server has been verified in this repository yet. GaussDB(for MySQL), PostgreSQL and openGauss are separate products/drivers. |
-| `opengauss` | openGauss A, B, C, D and PG compatibility modes; writable UTF8 sessions without distributed coordinators | `github.com/cocosip/go-opengauss v0.4.0` | Not tied to one openGauss release or build; behavior is selected from the negotiated mode and session settings. Verified on single-node openGauss 7.0.0 (build 2397a86f) with disposable schemas in PG, A, B, C and D modes (2026-12-17; earlier PG/A runs used TLS); other builds and topologies remain unverified; plain PostgreSQL uses the upstream driver. |
-| `oceanbase` | OceanBase MySQL and Oracle compatibility tenants, auto-detected | `github.com/cocosip/go-oceanbase v0.5.0` | Not tied to one OceanBase release; tenant mode and capabilities are read from native server metadata. Verified on OceanBase 4.4.2.2 in both MySQL and Oracle tenants (2026-12-17); other builds, OBProxy paths and skipped capabilities remain unverified. |
-| `kingbase` | KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes; mode detected from the server's `database_mode` setting | `github.com/cocosip/go-kingbase v0.3.0` | Targets KingbaseES builds exposing these modes over its PostgreSQL-derived protocol; there is no fixed build-number gate. Verified on KingbaseES V009R001C010 (V9R1C10) in all four modes over TLS with disposable schemas (2026-12-17); other builds, multi-host/failover deployments and skipped capabilities remain unverified. |
+| `opengauss` | openGauss A, B, C, D and PG compatibility modes; writable UTF8 sessions without distributed coordinators | `github.com/cocosip/go-opengauss v0.5.0` | Not tied to one openGauss release or build; behavior is selected from the negotiated mode and session settings. Verified on single-node openGauss 7.0.0 (build 2397a86f) with disposable schemas in PG, A, B, C and D modes (2026-12-17; earlier PG/A runs used TLS); other builds and topologies remain unverified; plain PostgreSQL uses the upstream driver. |
+| `oceanbase` | OceanBase MySQL and Oracle compatibility tenants, auto-detected | `github.com/cocosip/go-oceanbase v0.5.1` | Not tied to one OceanBase release; tenant mode and capabilities are read from native server metadata. Verified on OceanBase 4.4.2.2 in both MySQL and Oracle tenants (2026-12-17); other builds, OBProxy paths and skipped capabilities remain unverified. |
+| `kingbase` | KingbaseES Oracle, MySQL, PG and SQL Server compatibility modes; mode detected from the server's `database_mode` setting | `github.com/cocosip/go-kingbase v0.4.0` | Targets KingbaseES builds exposing these modes over its PostgreSQL-derived protocol; there is no fixed build-number gate. Verified on KingbaseES V009R001C010 (V9R1C10) in all four modes over TLS with disposable schemas (2026-12-17); other builds, multi-host/failover deployments and skipped capabilities remain unverified. |
 
 Release and build numbers in this table are verification evidence, not an
 allow-list of supported versions. Unless a driver has an explicit protocol
@@ -118,7 +118,7 @@ database/opengauss/    Native openGauss driver, unit and opt-in integration test
 database/oceanbase/    Native OceanBase driver (MySQL and Oracle tenants), unit and opt-in integration tests
 database/kingbase/     Native KingbaseES driver (four compatibility modes), unit and opt-in integration tests
 cmd/migrate-plus/      Thin executable entrypoint importing all six drivers
-docs/                  Architecture and design
+docs/                  Architecture, driver designs, migration testing and changelog
 .github/workflows/     CI, CodeQL, and tag-based releases
 LICENSE                Project MIT license
 THIRD_PARTY_NOTICES.md  Derived CLI attribution and license notice
@@ -169,12 +169,12 @@ Install the CLI from source with:
 go install github.com/cocosip/migrate-plus/cmd/migrate-plus@latest
 ```
 
-The cumulative release history is in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+The cumulative release history is in [docs/changelog.md](docs/changelog.md).
 
 Design documentation: [project architecture](docs/DESIGN.md),
 [Oracle driver](docs/ORACLE_DESIGN.md), [DM driver](docs/DM_DESIGN.md),
 [GaussDB driver](docs/GAUSSDB_DESIGN.md),
-[openGauss driver](docs/OPENGAUSS_DESIGN.md), and
+[openGauss driver](docs/OPENGAUSS_DESIGN.md),
 [OceanBase driver](docs/OCEANBASE_DESIGN.md), and
 [KingbaseES driver](docs/KINGBASE_DESIGN.md).
 Connection examples and operational instructions are in each driver package's README.
